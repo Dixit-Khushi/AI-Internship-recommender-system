@@ -145,6 +145,8 @@
                         document.getElementById('email').value = email; // keep email filled
                     }, 1500);
                 } else {
+                    localStorage.setItem('studentId', data.userId);
+                    localStorage.setItem('studentEmail', data.email);
                     successMsg.innerText = 'Login successful! Redirecting...';
                     successMsg.classList.remove('hidden');
                     // Simulate redirect

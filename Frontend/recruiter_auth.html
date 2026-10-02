@@ -148,11 +148,13 @@
                         document.getElementById('email').value = email; // keep email filled
                     }, 1500);
                 } else {
+                    localStorage.setItem('recruiterId', data.recruiterId);
+                    localStorage.setItem('recruiterEmail', data.email);
                     successMsg.innerText = 'Login successful! Redirecting...';
                     successMsg.classList.remove('hidden');
                     // Simulate redirect
                     setTimeout(() => {
-                        window.location.href = 'landing_page.html';
+                        window.location.href = 'recruiter_dashboard.html';
                     }, 1000);
                 }
             } catch (err) {

@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InternAI - Recruiter Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0F766E', // Teal 700
+                        secondary: '#14B8A6', // Teal 500
+                        darkText: '#1E293B',
+                        lightBg: '#F8FAFC',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03); }
+        .hover-lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+        .hover-lift:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-lightBg text-darkText font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = window.React;
+
+        const Icon = ({ name, size = 24, className = "" }) => {
+            return <span className={`inline-flex items-center justify-center ${className}`} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: `<i data-lucide="${name}"></i>` }} />;
+        };
+
+        const NavBar = ({ activeTab, setActiveTab, onLogout }) => (
+            <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex justify-between items-center h-16">
+                        <div className="flex items-center">
+                            <div className="flex-shrink-0 flex items-center gap-2 cursor-pointer">
+                                <div className="bg-primary p-1.5 rounded-lg text-white">
+                                    <Icon name="briefcase" size={20} className="text-white" />
+                                </div>
+                                <span className="font-bold text-xl tracking-tight text-primary">InternAI Recruiter</span>
+                            </div>
+                            <nav className="hidden md:ml-8 md:flex space-x-8">
+                                <button onClick={() => setActiveTab('post')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'post' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>Post Internship</button>
+                                <button onClick={() => setActiveTab('listings')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'listings' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>My Listings</button>
+                                <button onClick={() => setActiveTab('messages')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'messages' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>Messages</button>
+                            </nav>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <button onClick={onLogout} className="text-sm font-medium text-gray-500 hover:text-gray-700 transition">Logout</button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+        );
+
+        const App = () => {
+            const containerRef = useRef(null);
+            const [activeTab, setActiveTab] = useState('post');
+            const [recruiterId, setRecruiterId] = useState(null);
+            
+            // Post Form state
+            const [title, setTitle] = useState('');
+            const [description, setDescription] = useState('');
+            const [stipend, setStipend] = useState('');
+            const [location, setLocation] = useState('');
+            const [type, setType] = useState('Remote');
+
+            // Data state
+            const [internships, setInternships] = useState([]);
+            const [selectedInternship, setSelectedInternship] = useState(null);
+            const [applications, setApplications] = useState([]);
+
+            // Chat state
+            const [chatStudents, setChatStudents] = useState([]);
+            const [activeChatStudent, setActiveChatStudent] = useState(null);
+            const [messages, setMessages] = useState([]);
+            const [newMessage, setNewMessage] = useState('');
+
+            useEffect(() => {
+                if (window.lucide && containerRef.current) {
+                    window.lucide.createIcons({ root: containerRef.current });
+                }
+            });
+
+            useEffect(() => {
+                const id = localStorage.getItem('recruiterId');
+                if (!id) {
+                    window.location.href = 'recruiter_auth.html';
+                } else {
+                    setRecruiterId(id);
+                }
+            }, []);
+
+            useEffect(() => {
+                if (recruiterId) {
+                    if (activeTab === 'listings') fetchInternships();
+                    if (activeTab === 'messages') fetchMessagedStudents();
+                }
+            }, [activeTab, recruiterId]);
+
+            const fetchInternships = async () => {
+                try {
+                    const res = await fetch(`/api/internships/recruiter/${recruiterId}`);
+                    const data = await res.json();
+                    setInternships(data);
+                    
+                    if (data.length > 0) {
+                        if (!selectedInternship) {
+                            fetchApplications(data[0].id);
+                        } else {
+                            fetchApplications(selectedInternship);
+                        }
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const fetchApplications = async (internshipId) => {
+                try {
+                    const res = await fetch(`/api/applications/internship/${internshipId}`);
+                    const data = await res.json();
+                    setApplications(data);
+                    setSelectedInternship(internshipId);
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const fetchMessagedStudents = async () => {
+                try {
+                    const res = await fetch(`/api/messages/recruiter/${recruiterId}`);
+                    const data = await res.json();
+                    setChatStudents(data);
+                    
+                    if (data.length > 0) {
+                        if (!activeChatStudent) {
+                            setActiveChatStudent({ id: data[0].student_id, email: data[0].student_email });
+                            fetchMessages(data[0].student_id);
+                        } else {
+                            fetchMessages(activeChatStudent.id);
+                        }
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const fetchMessages = async (studentId) => {
+                try {
+                    const res = await fetch(`/api/messages/${recruiterId}/${studentId}`);
+                    const data = await res.json();
+                    setMessages(data);
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const handlePost = async (e) => {
+                e.preventDefault();
+                try {
+                    await fetch('/api/internships', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ recruiter_id: recruiterId, title, description, stipend, location, type })
+                    });
+                    alert("Internship posted successfully!");
+                    setTitle(''); setDescription(''); setStipend(''); setLocation('');
+                    setActiveTab('listings');
+                } catch (e) {
+                    alert("Error posting internship");
+                }
+            };
+
+            const handleUpdateStatus = async (appId, status) => {
+                try {
+                    await fetch(`/api/applications/${appId}/status`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status })
+                    });
+                    fetchApplications(selectedInternship);
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const handleStartChat = (studentId, studentEmail) => {
+                // Check if student is already in list, if not add temporarily
+                if (!chatStudents.find(s => s.student_id === studentId)) {
+                    setChatStudents([{ student_id: studentId, student_email: studentEmail }, ...chatStudents]);
+                }
+                setActiveChatStudent({ id: studentId, email: studentEmail });
+                setActiveTab('messages');
+                fetchMessages(studentId);
+            };
+
+            const handleSendMessage = async (e) => {
+                e.preventDefault();
+                if (!newMessage.trim()) return;
+                try {
+                    await fetch('/api/messages', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            recruiter_id: recruiterId,
+                            student_id: activeChatStudent.id,
+                            sender_type: 'recruiter',
+                            content: newMessage
+                        })
+                    });
+                    setNewMessage('');
+                    fetchMessages(activeChatStudent.id);
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const handleLogout = () => {
+                localStorage.removeItem('recruiterId');
+                window.location.href = 'landing_page.html';
+            };
+
+            return (
+                <div ref={containerRef} className="min-h-screen pb-12">
+                    <NavBar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+                    
+                    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                        {activeTab === 'post' && (
+                            <div className="max-w-2xl mx-auto bg-white p-8 rounded-xl custom-shadow">
+                                <h2 className="text-2xl font-bold mb-6 text-gray-900">Post a New Internship</h2>
+                                <form onSubmit={handlePost} className="space-y-6">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Job Title</label>
+                                        <input type="text" value={title} onChange={e => setTitle(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. Frontend Developer Intern" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Description</label>
+                                        <textarea value={description} onChange={e => setDescription(e.target.value)} required rows="4" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="Describe the role and requirements..."></textarea>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700">Stipend</label>
+                                            <input type="text" value={stipend} onChange={e => setStipend(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. $1000/mo or Unpaid" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700">Location</label>
+                                            <input type="text" value={location} onChange={e => setLocation(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. New York, NY" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Work Type</label>
+                                        <select value={type} onChange={e => setType(e.target.value)} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary">
+                                            <option>Remote</option>
+                                            <option>Hybrid</option>
+                                            <option>On-site</option>
+                                        </select>
+                                    </div>
+                                    <button type="submit" className="w-full bg-primary text-white font-medium py-2 rounded-lg hover:bg-teal-800 transition">Post Internship</button>
+                                </form>
+                            </div>
+                        )}
+
+                        {activeTab === 'listings' && (
+                            <div className="flex flex-col lg:flex-row gap-8">
+                                <div className="lg:w-1/3">
+                                    <h2 className="text-xl font-bold mb-4">My Internships</h2>
+                                    <div className="space-y-4">
+                                        {internships.map(internship => (
+                                            <div key={internship.id} onClick={() => fetchApplications(internship.id)} className={`p-4 rounded-xl border cursor-pointer transition ${selectedInternship === internship.id ? 'border-primary bg-teal-50' : 'border-gray-200 bg-white hover:border-primary'}`}>
+                                                <h3 className="font-bold text-gray-900">{internship.title}</h3>
+                                                <p className="text-sm text-gray-500 mt-1">{internship.location} • {internship.type}</p>
+                                                <p className="text-sm text-primary font-medium mt-2">{internship.stipend}</p>
+                                            </div>
+                                        ))}
+                                        {internships.length === 0 && <p className="text-gray-500">You haven't posted any internships yet.</p>}
+                                    </div>
+                                </div>
+                                <div className="lg:w-2/3">
+                                    {selectedInternship ? (
+                                        <div className="bg-white rounded-xl custom-shadow p-6">
+                                            <div className="flex justify-between items-center mb-6">
+                                                <h2 className="text-xl font-bold">Applications for Selected Role</h2>
+                                                <button onClick={() => fetchApplications(selectedInternship)} className="text-sm text-primary hover:text-teal-800 font-medium transition">↻ Refresh</button>
+                                            </div>
+                                            {applications.length > 0 ? (
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-left border-collapse">
+                                                        <thead>
+                                                            <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
+                                                                <th className="py-3 px-4">Candidate</th>
+                                                                <th className="py-3 px-4">Status</th>
+                                                                <th className="py-3 px-4 text-right">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {applications.map(app => (
+                                                                <tr key={app.id} className="border-b border-gray-100">
+                                                                    <td className="py-4 px-4 font-medium">{app.student_email}</td>
+                                                                    <td className="py-4 px-4">
+                                                                        <select 
+                                                                            value={app.status} 
+                                                                            onChange={(e) => handleUpdateStatus(app.id, e.target.value)}
+                                                                            className="text-sm border-gray-300 rounded border p-1"
+                                                                        >
+                                                                            <option>Applied</option>
+                                                                            <option>Under Review</option>
+                                                                            <option>Interview Scheduled</option>
+                                                                            <option>Accepted</option>
+                                                                            <option>Rejected</option>
+                                                                        </select>
+                                                                    </td>
+                                                                    <td className="py-4 px-4 text-right">
+                                                                        <button onClick={() => handleStartChat(app.student_id, app.student_email)} className="text-primary hover:text-teal-800 text-sm font-medium mr-3">Message</button>
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            ) : (
+                                                <p className="text-gray-500">No applications yet for this role.</p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <div className="bg-white rounded-xl custom-shadow p-12 text-center text-gray-500">
+                                            <Icon name="users" size={48} className="mx-auto text-gray-300 mb-4" />
+                                            <p>Select an internship to view candidates</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {activeTab === 'messages' && (
+                            <div className="bg-white rounded-xl custom-shadow h-[600px] flex overflow-hidden border border-gray-200">
+                                {/* Chat Sidebar */}
+                                <div className="w-1/3 border-r border-gray-200 bg-gray-50 flex flex-col">
+                                    <div className="p-4 border-b border-gray-200 bg-white">
+                                        <h3 className="font-bold text-gray-800">Candidates</h3>
+                                    </div>
+                                    <div className="overflow-y-auto flex-1">
+                                        {chatStudents.map(student => (
+                                            <div 
+                                                key={student.student_id} 
+                                                onClick={() => { setActiveChatStudent({ id: student.student_id, email: student.student_email }); fetchMessages(student.student_id); }}
+                                                className={`p-4 border-b border-gray-100 cursor-pointer transition ${activeChatStudent?.id === student.student_id ? 'bg-teal-50 border-l-4 border-primary' : 'hover:bg-gray-100'}`}
+                                            >
+                                                <p className="font-medium text-gray-900 truncate">{student.student_email}</p>
+                                            </div>
+                                        ))}
+                                        {chatStudents.length === 0 && <p className="p-4 text-gray-500 text-sm text-center mt-10">No messages yet. Go to My Listings to initiate a chat.</p>}
+                                    </div>
+                                </div>
+                                
+                                {/* Chat Area */}
+                                <div className="w-2/3 flex flex-col bg-white">
+                                    {activeChatStudent ? (
+                                        <>
+                                            <div className="p-4 border-b border-gray-200 bg-white flex items-center justify-between">
+                                                <div className="flex items-center">
+                                                    <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center font-bold mr-3 uppercase">
+                                                        {activeChatStudent.email[0]}
+                                                    </div>
+                                                    <h3 className="font-bold text-gray-800">{activeChatStudent.email}</h3>
+                                                </div>
+                                                <button onClick={() => fetchMessages(activeChatStudent.id)} className="text-sm text-primary hover:text-sky-700 font-medium transition">↻ Refresh</button>
+                                            </div>
+                                            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+                                                {messages.map((msg, idx) => (
+                                                    <div key={idx} className={`flex ${msg.sender_type === 'recruiter' ? 'justify-end' : 'justify-start'}`}>
+                                                        <div className={`max-w-xs md:max-w-md p-3 rounded-xl ${msg.sender_type === 'recruiter' ? 'bg-primary text-white rounded-br-none' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none'}`}>
+                                                            {msg.content}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                                {messages.length === 0 && <p className="text-center text-gray-500 mt-10">Send the first message to start the conversation.</p>}
+                                            </div>
+                                            <div className="p-4 border-t border-gray-200 bg-white">
+                                                <form onSubmit={handleSendMessage} className="flex gap-2">
+                                                    <input 
+                                                        type="text" 
+                                                        value={newMessage} 
+                                                        onChange={(e) => setNewMessage(e.target.value)} 
+                                                        className="flex-1 border border-gray-300 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                                                        placeholder="Type your message..."
+                                                    />
+                                                    <button type="submit" className="bg-primary text-white rounded-full p-2 w-10 h-10 flex items-center justify-center hover:bg-teal-800 transition">
+                                                        <Icon name="send" size={18} />
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
+                                            <Icon name="message-square" size={48} className="mb-4 text-gray-300" />
+                                            <p>Select a candidate to start chatting</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

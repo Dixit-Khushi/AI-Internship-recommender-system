@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InternAI - Student Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0891B2',
+                        secondary: '#14B8A6',
+                        darkText: '#1E293B',
+                        lightBg: '#F8FAFC',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03); }
+        .hover-lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+        .hover-lift:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+    </style>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-lightBg text-darkText font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = window.React;
+
+        const Icon = ({ name, size = 24, className = "" }) => {
+            return <span className={`inline-flex items-center justify-center ${className}`} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: `<i data-lucide="${name}"></i>` }} />;
+        };
+
+        const NavBar = ({ activeTab, setActiveTab, onLogout }) => {
+            const [isSearchFocused, setIsSearchFocused] = useState(false);
+            
+            return (
+                <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="flex justify-between items-center h-16">
+                            <div className="flex items-center">
+                                <div className="flex-shrink-0 flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
+                                    <div className="bg-primary p-1.5 rounded-lg text-white">
+                                        <Icon name="zap" size={20} className="text-white" />
+                                    </div>
+                                    <span className="font-bold text-xl tracking-tight text-primary">InternAI</span>
+                                </div>
+                                <nav className="hidden md:ml-8 md:flex space-x-8">
+                                    <button onClick={() => setActiveTab('dashboard')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'dashboard' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Dashboard</button>
+                                    <button onClick={() => setActiveTab('browse')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'browse' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Browse</button>
+                                    <button onClick={() => setActiveTab('applications')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'applications' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Applications</button>
+                                    <button onClick={() => setActiveTab('messages')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'messages' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Messages</button>
+                                </nav>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <div className={`relative transition-all duration-300 ease-in-out ${isSearchFocused ? 'w-64' : 'w-48'} hidden sm:block`}>
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                        <Icon name="search" size={18} className="text-gray-400" />
+                                    </div>
+                                    <input 
+                                        type="text" 
+                                        className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-full leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:bg-white focus:ring-1 focus:ring-primary focus:border-primary sm:text-sm transition-all" 
+                                        placeholder="Search internships..." 
+                                        onFocus={() => setIsSearchFocused(true)}
+                                        onBlur={() => setIsSearchFocused(false)}
+                                    />
+                                </div>
+                                <button className="relative p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition">
+                                    <span className="absolute top-1.5 right-1.5 block h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"></span>
+                                    <Icon name="bell" size={22} />
+                                </button>
+                                <div className="relative ml-2 flex items-center cursor-pointer group">
+                                    <img className="h-9 w-9 rounded-full object-cover border border-gray-200" src="https://ui-avatars.com/api/?name=Student&background=0891B2&color=fff" alt="User" />
+                                    <Icon name="chevron-down" size={16} className="ml-1 text-gray-500" />
+                                    <div className="absolute right-0 top-10 w-32 bg-white rounded-md shadow-lg py-1 hidden group-hover:block border border-gray-200">
+                                        <button onClick={onLogout} className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Logout</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+            );
+        };
+
+
+
+        const ApplicationRow = ({ company, role, date, status }) => {
+            const getStatusStyle = (s) => {
+                switch(s) {
+                    case 'Applied': return 'bg-blue-100 text-blue-800';
+                    case 'Under Review': return 'bg-yellow-100 text-yellow-800';
+                    case 'Interview Scheduled': return 'bg-green-100 text-green-800';
+                    case 'Rejected': return 'bg-red-100 text-red-800';
+                    case 'Accepted': return 'bg-emerald-100 text-emerald-800';
+                    default: return 'bg-gray-100 text-gray-800';
+                }
+            };
+
+            return (
+                <tr className="border-b border-gray-100 hover:bg-gray-50 transition">
+                    <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="font-medium text-gray-900">{company}</div>
+                    </td>
+                    <td className="py-4 px-4 text-gray-600 whitespace-nowrap">{role}</td>
+                    <td className="py-4 px-4 text-gray-500 text-sm whitespace-nowrap">{date}</td>
+                    <td className="py-4 px-4 text-right whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusStyle(status)}`}>
+                            {status}
+                        </span>
+                    </td>
+                </tr>
+            );
+        };
+
+        const SidebarAction = ({ icon, title, desc }) => (
+            <button className="w-full bg-white border border-gray-200 rounded-xl p-4 flex items-center text-left hover:border-primary hover:shadow-md transition group mb-3">
+                <div className="bg-gray-50 p-3 rounded-lg group-hover:bg-sky-50 group-hover:text-primary transition mr-4 text-gray-500">
+                    <Icon name={icon} size={20} />
+                </div>
+                <div>
+                    <h4 className="font-semibold text-gray-900 group-hover:text-primary transition text-sm">{title}</h4>
+                    <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
+                </div>
+            </button>
+        );
+
+        const App = () => {
+            const containerRef = useRef(null);
+            const [activeTab, setActiveTab] = useState('dashboard');
+            const [studentId, setStudentId] = useState(null);
+            const [studentEmail, setStudentEmail] = useState('');
+            
+            const [internships, setInternships] = useState([]);
+            const [applications, setApplications] = useState([]);
+            
+            // AI / Resume state
+            const [aiProfile, setAiProfile] = useState(null);
+            const [isUploading, setIsUploading] = useState(false);
+            const [uploadStatus, setUploadStatus] = useState('');
+            const [isLoadingRecs, setIsLoadingRecs] = useState(false);
+            const fileInputRef = useRef(null);
+
+            // Chat State
+            const [chatRecruiters, setChatRecruiters] = useState([]);
+            const [activeChatRecruiter, setActiveChatRecruiter] = useState(null);
+            const [messages, setMessages] = useState([]);
+            const [newMessage, setNewMessage] = useState('');
+
+            useEffect(() => {
+                if (window.lucide && containerRef.current) {
+                    window.lucide.createIcons({ root: containerRef.current });
+                }
+            });
+
+            useEffect(() => {
+                const id = localStorage.getItem('studentId');
+                const email = localStorage.getItem('studentEmail');
+                if (!id) {
+                    window.location.href = 'student_auth.html';
+                } else {
+                    setStudentId(id);
+                    setStudentEmail(email);
+                    fetchAllData(id);
+                }
+            }, []);
+
+            useEffect(() => {
+                if (studentId && activeTab === 'messages') {
+                    fetchMessagedRecruiters();
+                }
+            }, [activeTab, studentId]);
+
+            const fetchAllData = async (id) => {
+                try {
+                    // Try AI-powered recommendations first
+                    setIsLoadingRecs(true);
+                    const recRes = await fetch(`/api/recommendations/${id}`);
+                    if (recRes.ok) {
+                        setInternships(await recRes.json());
+                    } else {
+                        // Fallback to generic list if no profile yet
+                        const intRes = await fetch('/api/internships');
+                        setInternships(await intRes.json());
+                    }
+                } catch(e) {
+                    const intRes = await fetch('/api/internships');
+                    setInternships(await intRes.json());
+                } finally {
+                    setIsLoadingRecs(false);
+                }
+
+                try {
+                    const appRes = await fetch(`/api/applications/student/${id}`);
+                    setApplications(await appRes.json());
+                } catch (e) {
+                    console.error("Error fetching applications", e);
+                }
+            };
+
+            const handleResumeUpload = async (e) => {
+                const file = e.target.files[0];
+                if (!file || file.type !== 'application/pdf') {
+                    alert('Please upload a PDF file.');
+                    return;
+                }
+                setIsUploading(true);
+                setUploadStatus('');
+                try {
+                    const formData = new FormData();
+                    formData.append('resume', file);
+                    formData.append('student_id', studentId);
+
+                    const res = await fetch('/api/upload-resume', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        setAiProfile(data.profile);
+                        setUploadStatus('success');
+                        // Reload AI recommendations now that we have a profile
+                        fetchAllData(studentId);
+                    } else {
+                        setUploadStatus('error');
+                        alert(data.error || 'Upload failed');
+                    }
+                } catch (err) {
+                    setUploadStatus('error');
+                    alert('Failed to upload resume. Check server connection.');
+                } finally {
+                    setIsUploading(false);
+                }
+            };
+
+            const fetchMessagedRecruiters = async () => {
+                try {
+                    const res = await fetch(`/api/messages/student/${studentId}`);
+                    const data = await res.json();
+                    setChatRecruiters(data);
+                    
+                    if (data.length > 0) {
+                        if (!activeChatRecruiter) {
+                            setActiveChatRecruiter({ id: data[0].recruiter_id, email: data[0].recruiter_email });
+                            fetchMessages(data[0].recruiter_id);
+                        } else {
+                            fetchMessages(activeChatRecruiter.id);
+                        }
+                    }
+                } catch(e) { console.error(e); }
+            };
+
+            const fetchMessages = async (recruiterId) => {
+                try {
+                    const res = await fetch(`/api/messages/${recruiterId}/${studentId}`);
+                    setMessages(await res.json());
+                } catch(e) { console.error(e); }
+            };
+
+            const handleApply = async (internshipId) => {
+                try {
+                    await fetch('/api/applications', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ internship_id: internshipId, student_id: studentId })
+                    });
+                    alert("Applied Successfully!");
+                    fetchAllData(studentId);
+                } catch(e) {
+                    alert("Error applying");
+                }
+            };
+
+            const handleSendMessage = async (e) => {
+                e.preventDefault();
+                if (!newMessage.trim()) return;
+                try {
+                    await fetch('/api/messages', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            recruiter_id: activeChatRecruiter.id,
+                            student_id: studentId,
+                            sender_type: 'student',
+                            content: newMessage
+                        })
+                    });
+                    setNewMessage('');
+                    fetchMessages(activeChatRecruiter.id);
+                } catch (e) {
+                    console.error(e);
+                }
+            };
+
+            const handleLogout = () => {
+                localStorage.removeItem('studentId');
+                localStorage.removeItem('studentEmail');
+                window.location.href = 'landing_page.html';
+            };
+
+            const studentName = studentEmail.split('@')[0];
+            const profileCompletion = 85;
+
+            const inReview = applications.filter(a => a.status === 'Under Review').length;
+            const interview = applications.filter(a => a.status === 'Interview Scheduled').length;
+            const applied = applications.filter(a => a.status === 'Applied').length;
+            const totalActive = applications.length || 1;
+            const pReview = applications.length ? Math.round((inReview / totalActive) * 100) : 0;
+            const pInterview = applications.length ? Math.round((interview / totalActive) * 100) : 0;
+            const pApplied = applications.length ? 100 - pReview - pInterview : 100;
+
+            return (
+                <div ref={containerRef} className="min-h-screen pb-12">
+                    <NavBar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+                    
+                    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 flex flex-col lg:flex-row gap-8">
+                        
+                        {(activeTab === 'dashboard' || activeTab === 'browse' || activeTab === 'applications') && (
+                        <div className="flex-grow lg:w-3/4 space-y-8">
+                            
+                            {activeTab === 'dashboard' && (
+                                <>
+                                    <div>
+                                        <h1 className="text-2xl font-bold text-gray-900 mb-6">Welcome back, {studentName}! 👋</h1>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                            
+                                            {/* Card 1: Active Applications */}
+                                            <div className="bg-white p-5 rounded-xl border border-gray-100 custom-shadow flex flex-col h-36">
+                                                <div className="flex items-center mb-1">
+                                                    <div className="w-6 h-6 rounded bg-[#1d76c9] text-white flex items-center justify-center mr-2">
+                                                        <Icon name="file-text" size={14} />
+                                                    </div>
+                                                    <span className="text-sm font-medium text-gray-700">Active Applications</span>
+                                                </div>
+                                                <div className="text-3xl font-bold text-[#1d76c9] my-2">{applications.length}</div>
+                                                <div className="mt-auto">
+                                                    <div className="flex h-3 w-full rounded-full overflow-hidden mb-1">
+                                                        <div style={{width: `${pReview}%`}} className="bg-[#1d76c9] border-r border-white"></div>
+                                                        <div style={{width: `${pInterview}%`}} className="bg-[#60a5fa] border-r border-white"></div>
+                                                        <div style={{width: `${pApplied}%`}} className="bg-[#93c5fd]"></div>
+                                                    </div>
+                                                    <div className="flex justify-between text-[10px] text-gray-500 font-medium">
+                                                        <span>{inReview} In Review</span>
+                                                        <span>{interview} Interview</span>
+                                                        <span>{applied} Applied</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Card 2: New Matches */}
+                                            <div className="bg-white p-5 rounded-xl border border-gray-100 custom-shadow flex flex-col h-36">
+                                                <div className="flex items-center mb-1">
+                                                    <div className="w-6 h-6 rounded bg-[#0d9488] text-white flex items-center justify-center mr-2">
+                                                        <Icon name="sparkles" size={14} />
+                                                    </div>
+                                                    <span className="text-sm font-medium text-gray-700">New Matches</span>
+                                                </div>
+                                                <div className="text-3xl font-bold text-[#0d9488] mt-1 z-10">{internships.length}</div>
+                                                <div className="w-full h-16 mt-auto relative -mx-2 -mb-2 overflow-hidden">
+                                                    <svg viewBox="0 0 100 30" className="w-full h-full" preserveAspectRatio="none">
+                                                        <defs>
+                                                            <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+                                                                <stop offset="0%" stopColor="#0d9488" stopOpacity="0.2"/>
+                                                                <stop offset="100%" stopColor="#0d9488" stopOpacity="0"/>
+                                                            </linearGradient>
+                                                        </defs>
+                                                        <path d="M0,25 L15,20 L30,22 L45,15 L60,12 L75,10 L100,5 L100,30 L0,30 Z" fill="url(#trendGrad)"/>
+                                                        <path d="M0,25 L15,20 L30,22 L45,15 L60,12 L75,10 L100,5" fill="none" stroke="#0d9488" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+                                                        <circle cx="15" cy="20" r="1.5" fill="#0d9488" />
+                                                        <circle cx="30" cy="22" r="1.5" fill="#0d9488" />
+                                                        <circle cx="45" cy="15" r="1.5" fill="#0d9488" />
+                                                        <circle cx="60" cy="12" r="1.5" fill="#0d9488" />
+                                                        <circle cx="75" cy="10" r="1.5" fill="#0d9488" />
+                                                        <circle cx="100" cy="5" r="1.5" fill="#0d9488" />
+                                                        <circle cx="0" cy="25" r="1.5" fill="#0d9488" />
+                                                    </svg>
+                                                    <div className="absolute right-2 bottom-1 text-[9px] text-gray-400 bg-white bg-opacity-70 px-1 rounded">7d Trend</div>
+                                                </div>
+                                            </div>
+
+                                            {/* Card 3: Profile Completion */}
+                                            <div className="bg-white p-5 rounded-xl border border-gray-100 custom-shadow flex flex-col h-36">
+                                                <div className="flex items-center mb-1">
+                                                    <div className="w-6 h-6 rounded bg-[#4f46e5] text-white flex items-center justify-center mr-2">
+                                                        <Icon name="bar-chart" size={14} />
+                                                    </div>
+                                                    <span className="text-sm font-medium text-gray-700">Profile Completion</span>
+                                                </div>
+                                                <div className="flex-grow flex items-center justify-center relative mt-2">
+                                                    <svg viewBox="0 0 36 36" className="w-16 h-16 transform -rotate-90">
+                                                        <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#f1f5f9" strokeWidth="4"/>
+                                                        <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#4f46e5" strokeWidth="4" strokeDasharray={`${profileCompletion}, 100`}/>
+                                                    </svg>
+                                                    <div className="absolute inset-0 flex items-center justify-center">
+                                                        <span className="text-lg font-bold text-gray-900">{profileCompletion}%</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Card 4: Upcoming Deadlines */}
+                                            <div className="bg-white p-5 rounded-xl border border-gray-100 custom-shadow flex flex-col h-36">
+                                                <div className="flex items-center mb-1">
+                                                    <div className="w-6 h-6 rounded bg-[#e11d48] text-white flex items-center justify-center mr-2">
+                                                        <Icon name="calendar-clock" size={14} />
+                                                    </div>
+                                                    <span className="text-sm font-medium text-gray-700 truncate">Upcoming Deadlines</span>
+                                                </div>
+                                                <div className="text-3xl font-bold text-[#e11d48] my-1">2</div>
+                                                <div className="mt-auto flex justify-between items-end px-1">
+                                                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => {
+                                                        const isDeadline = i === 2 || i === 4;
+                                                        return (
+                                                            <div key={day} className="flex flex-col items-center">
+                                                                <div className={`w-2 h-2 rounded-full mb-1.5 ${isDeadline ? 'bg-[#e11d48]' : 'bg-gray-200'}`}></div>
+                                                                <span className="text-[9px] text-gray-500 font-medium">{day}</span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                            
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="bg-gradient-to-r from-sky-50 to-teal-50 border border-sky-100 rounded-xl p-6 flex flex-col md:flex-row items-center justify-between shadow-sm">
+                                        <div className="w-full md:w-2/3 mb-4 md:mb-0 pr-0 md:pr-8">
+                                            <h3 className="font-semibold text-gray-900 mb-1">Complete your profile to unlock better matches</h3>
+                                            <p className="text-sm text-gray-600 mb-3">You are {profileCompletion}% complete. Add your latest projects and skills to boost your match rate by up to 40%.</p>
+                                            <div className="w-full bg-white rounded-full h-2 mb-1 shadow-inner overflow-hidden border border-gray-200">
+                                                <div className="bg-primary h-2 rounded-full transition-all duration-1000" style={{ width: `${profileCompletion}%` }}></div>
+                                            </div>
+                                        </div>
+                                        <button className="whitespace-nowrap px-6 py-2.5 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 hover:text-primary transition shadow-sm">
+                                            Complete Profile
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+
+                            {(activeTab === 'dashboard' || activeTab === 'browse') && (
+                                <section>
+                                    <div className="flex items-center justify-between mb-6">
+                                        <div className="flex items-center">
+                                            <Icon name="sparkles" size={24} className="text-secondary mr-2" />
+                                            <h2 className="text-xl font-bold text-gray-900">Recommended for You</h2>
+                                        </div>
+                                        {internships.length > 0 && internships[0].match_score && (
+                                            <span className="text-xs text-gray-500 bg-gray-100 px-3 py-1 rounded-full flex items-center gap-1">
+                                                <Icon name="cpu" size={12} /> AI Ranked
+                                            </span>
+                                        )}
+                                    </div>
+                                    
+                                    {isLoadingRecs ? (
+                                        <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+                                            <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
+                                            <p className="font-medium">Gemini AI is finding your best matches...</p>
+                                        </div>
+                                    ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                        {internships.map((rec) => {
+                                            const hasApplied = applications.some(a => a.internship_id === rec.id);
+                                            const score = rec.match_score;
+                                            const scoreColor = score >= 80 ? 'bg-green-500' : score >= 60 ? 'bg-yellow-500' : 'bg-gray-400';
+                                            return (
+                                            <div key={rec.id} className="bg-white rounded-xl p-6 custom-shadow hover-lift flex flex-col h-full relative group">
+                                                {/* AI Match Score Badge */}
+                                                {score && (
+                                                    <div className="absolute top-4 right-4 flex flex-col items-end">
+                                                        <span className={`text-white text-xs font-bold px-2 py-0.5 rounded-full ${scoreColor}`}>
+                                                            {score}% Match
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                <div className="flex items-start mb-4">
+                                                    <div className="w-12 h-12 rounded-full border border-gray-200 bg-gray-50 flex items-center justify-center font-bold text-gray-500 mr-4 overflow-hidden flex-shrink-0">
+                                                        <span className="text-xl uppercase">{(rec.company || rec.title || '??').substring(0,2)}</span>
+                                                    </div>
+                                                    <div className="pr-14">
+                                                        <h3 className="font-bold text-lg text-gray-900 leading-tight">{rec.title}</h3>
+                                                        <p className="text-sm text-gray-600">{rec.company || 'Company'}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap gap-2 mb-4">
+                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">{rec.location}</span>
+                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">{rec.type}</span>
+                                                </div>
+                                                <p className="text-sm text-gray-600 mb-3 line-clamp-2">{rec.description}</p>
+                                                {/* AI Reasoning */}
+                                                {rec.match_reasoning && (
+                                                    <p className="text-xs text-indigo-600 bg-indigo-50 rounded-lg px-3 py-2 mb-3 line-clamp-2">
+                                                        ✨ {rec.match_reasoning}
+                                                    </p>
+                                                )}
+                                                <div className="mt-auto">
+                                                    <p className="text-primary font-bold text-sm mb-4">{rec.stipend}</p>
+                                                    <button 
+                                                        disabled={hasApplied}
+                                                        onClick={() => handleApply(rec.id)}
+                                                        className={`w-full font-medium py-2 rounded-lg transition ${hasApplied ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-primary text-white hover:bg-sky-700'}`}
+                                                    >
+                                                        {hasApplied ? 'Applied' : 'Apply Now'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )})}
+                                        {internships.length === 0 && (
+                                            <div className="col-span-3 text-center py-12">
+                                                <Icon name="upload-cloud" size={40} className="text-gray-300 mx-auto mb-3" />
+                                                <p className="font-medium text-gray-500">Upload your resume to get AI-powered recommendations!</p>
+                                                <p className="text-sm text-gray-400 mt-1">Or check back when new internships are posted.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                    )}
+                                </section>
+                            )}
+
+                            {(activeTab === 'dashboard' || activeTab === 'applications') && (
+                                <section>
+                                    <div className="flex justify-between items-end mb-6">
+                                        <h2 className="text-xl font-bold text-gray-900">Your Applications</h2>
+                                    </div>
+                                    <div className="bg-white custom-shadow rounded-xl overflow-hidden">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left border-collapse min-w-[600px]">
+                                                <thead>
+                                                    <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
+                                                        <th className="py-3 px-4">Company</th>
+                                                        <th className="py-3 px-4">Position</th>
+                                                        <th className="py-3 px-4">Applied Date</th>
+                                                        <th className="py-3 px-4 text-right">Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {applications.map((app) => (
+                                                        <ApplicationRow key={app.id} company={app.company} role={app.role} date={new Date(app.applied_at).toLocaleDateString()} status={app.status} />
+                                                    ))}
+                                                    {applications.length === 0 && (
+                                                        <tr><td colSpan="4" className="text-center py-4 text-gray-500">You haven't applied to any internships yet.</td></tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </section>
+                            )}
+                        </div>
+                        )}
+
+                        {(activeTab === 'dashboard' || activeTab === 'browse' || activeTab === 'applications') && (
+                        <div className="lg:w-1/4 mt-8 lg:mt-0">
+                            <div className="sticky top-24">
+                                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4">Quick Actions</h3>
+                                
+                                {/* Resume Upload Card */}
+                                <div className="mb-3">
+                                    <input 
+                                        type="file" 
+                                        accept=".pdf" 
+                                        ref={fileInputRef}
+                                        onChange={handleResumeUpload}
+                                        className="hidden"
+                                    />
+                                    <button 
+                                        onClick={() => fileInputRef.current.click()}
+                                        disabled={isUploading}
+                                        className="w-full flex items-center p-3 rounded-xl border-2 border-dashed border-primary bg-sky-50 hover:bg-sky-100 transition group cursor-pointer disabled:opacity-60"
+                                    >
+                                        <div className="bg-primary p-2 rounded-lg text-white flex items-center justify-center mr-3">
+                                            {isUploading 
+                                                ? <span className="text-white text-xs font-bold">...</span>
+                                                : <Icon name="upload-cloud" size={20} />
+                                            }
+                                        </div>
+                                        <div className="text-left">
+                                            <h4 className="font-semibold text-primary text-sm">
+                                                {isUploading ? 'Analyzing Resume...' : 'Upload Resume'}
+                                            </h4>
+                                            <p className="text-xs text-sky-600">
+                                                {isUploading ? 'Gemini AI is reading your PDF' : 'Get AI-powered job matches'}
+                                            </p>
+                                        </div>
+                                    </button>
+                                    
+                                    {/* Extracted Skills Display */}
+                                    {aiProfile && uploadStatus === 'success' && (
+                                        <div className="mt-2 p-3 bg-green-50 border border-green-200 rounded-xl">
+                                            <p className="text-xs font-bold text-green-700 mb-1.5">✅ Profile Extracted!</p>
+                                            <div className="flex flex-wrap gap-1">
+                                                {(aiProfile.skills || []).slice(0, 6).map((skill, i) => (
+                                                    <span key={i} className="px-2 py-0.5 bg-white border border-green-200 text-green-700 text-[10px] font-medium rounded-full">{skill}</span>
+                                                ))}
+                                            </div>
+                                            <p className="text-[10px] text-green-600 mt-1.5">Recommendations updated! ✨</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <SidebarAction icon="clipboard-check" title="Take Skill Assessment" desc="Verify your abilities" />
+                                <SidebarAction icon="bell-ring" title="Set Job Alerts" desc="Get notified on new matches" />
+                                <SidebarAction icon="layers" title="Browse by Category" desc="Explore different fields" />
+                                
+                                <div className="mt-8 bg-gradient-to-br from-indigo-600 to-primary rounded-xl p-6 text-white custom-shadow">
+                                    <Icon name="rocket" size={32} className="text-white/80 mb-3" />
+                                    <h4 className="font-bold text-lg mb-2">Premium Career Coaching</h4>
+                                    <p className="text-sm text-white/90 mb-4">Get 1-on-1 mentorship to ace your upcoming interviews.</p>
+                                    <button className="w-full bg-white text-primary font-bold py-2 rounded-lg hover:bg-gray-50 transition">
+                                        Learn More
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        )}
+
+                        {activeTab === 'messages' && (
+                            <div className="w-full bg-white rounded-xl custom-shadow h-[600px] flex overflow-hidden border border-gray-200">
+                                <div className="w-1/3 border-r border-gray-200 bg-gray-50 flex flex-col">
+                                    <div className="p-4 border-b border-gray-200 bg-white">
+                                        <h3 className="font-bold text-gray-800">Recruiters</h3>
+                                    </div>
+                                    <div className="overflow-y-auto flex-1">
+                                        {chatRecruiters.map(rec => (
+                                            <div 
+                                                key={rec.recruiter_id} 
+                                                onClick={() => { setActiveChatRecruiter({ id: rec.recruiter_id, email: rec.recruiter_email }); fetchMessages(rec.recruiter_id); }}
+                                                className={`p-4 border-b border-gray-100 cursor-pointer transition ${activeChatRecruiter?.id === rec.recruiter_id ? 'bg-sky-50 border-l-4 border-primary' : 'hover:bg-gray-100'}`}
+                                            >
+                                                <p className="font-medium text-gray-900 truncate">{rec.recruiter_email}</p>
+                                            </div>
+                                        ))}
+                                        {chatRecruiters.length === 0 && <p className="p-4 text-gray-500 text-sm text-center mt-10">No messages from recruiters yet. Only recruiters can start a conversation.</p>}
+                                    </div>
+                                </div>
+                                
+                                <div className="w-2/3 flex flex-col bg-white">
+                                    {activeChatRecruiter ? (
+                                        <>
+                                            <div className="p-4 border-b border-gray-200 bg-white flex items-center justify-between">
+                                                <div className="flex items-center">
+                                                    <div className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center font-bold mr-3 uppercase">
+                                                        {activeChatRecruiter.email[0]}
+                                                    </div>
+                                                    <h3 className="font-bold text-gray-800">{activeChatRecruiter.email}</h3>
+                                                </div>
+                                                <button onClick={() => fetchMessages(activeChatRecruiter.id)} className="text-sm text-primary hover:text-sky-700 font-medium transition">↻ Refresh</button>
+                                            </div>
+                                            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
+                                                {messages.map((msg, idx) => (
+                                                    <div key={idx} className={`flex ${msg.sender_type === 'student' ? 'justify-end' : 'justify-start'}`}>
+                                                        <div className={`max-w-xs md:max-w-md p-3 rounded-xl ${msg.sender_type === 'student' ? 'bg-primary text-white rounded-br-none' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none'}`}>
+                                                            {msg.content}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="p-4 border-t border-gray-200 bg-white">
+                                                <form onSubmit={handleSendMessage} className="flex gap-2">
+                                                    <input 
+                                                        type="text" 
+                                                        value={newMessage} 
+                                                        onChange={(e) => setNewMessage(e.target.value)} 
+                                                        className="flex-1 border border-gray-300 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                                                        placeholder="Reply to recruiter..."
+                                                    />
+                                                    <button type="submit" className="bg-primary text-white rounded-full p-2 w-10 h-10 flex items-center justify-center hover:bg-sky-700 transition">
+                                                        <Icon name="send" size={18} />
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-8 text-center">
+                                            <Icon name="message-square" size={48} className="mb-4 text-gray-300" />
+                                            <p>Select a recruiter to view your conversation.</p>
+                                            <p className="text-sm mt-2">Note: You can only reply to recruiters who have initiated a chat with you regarding your application.</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
