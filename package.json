@@ -1,10 +1,13 @@
 {
   "name": "ai-internship-recommender-system",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "1.1.0",
+  "description": "AI-powered internship recommender system with JWT auth, Zod validation, rate limiting, and pgvector-ready vector matching.",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "migrate:pg": "node scripts/migrate_sqlite_to_pg.js",
+    "test": "echo \"No test suite configured yet\" && exit 0"
   },
   "repository": {
     "type": "git",
@@ -24,10 +27,18 @@
     "body-parser": "^2.2.2",
     "cors": "^2.8.6",
     "csv-parser": "^3.2.0",
+    "docx": "^9.8.1",
     "dotenv": "^18.0.5",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.1",
+    "jsonwebtoken": "^9.0.3",
     "multer": "^2.4.0",
-    "pdf-parse": "^2.4.5",
-    "sqlite3": "^6.0.1"
+    "pdf2json": "^4.1.0",
+    "pg": "^8.23.1",
+    "sqlite3": "^6.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "pdf-lib": "^1.17.1"
   }
 }

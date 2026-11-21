@@ -147,6 +147,7 @@
                 } else {
                     localStorage.setItem('studentId', data.userId);
                     localStorage.setItem('studentEmail', data.email);
+                    if (data.token) localStorage.setItem('authToken', data.token);
                     successMsg.innerText = 'Login successful! Redirecting...';
                     successMsg.classList.remove('hidden');
                     // Simulate redirect

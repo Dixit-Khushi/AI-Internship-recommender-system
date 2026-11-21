@@ -84,6 +84,12 @@
             const [internships, setInternships] = useState([]);
             const [selectedInternship, setSelectedInternship] = useState(null);
             const [applications, setApplications] = useState([]);
+            const [editingInternship, setEditingInternship] = useState(null);
+
+            const getAuthHeaders = () => {
+                const token = localStorage.getItem('authToken');
+                return token ? { 'Authorization': `Bearer ${token}` } : {};
+            };
 
             // Chat state
             const [chatStudents, setChatStudents] = useState([]);
@@ -115,75 +121,138 @@
 
             const fetchInternships = async () => {
                 try {
-                    const res = await fetch(`/api/internships/recruiter/${recruiterId}`);
+                    const res = await fetch(`/api/internships/recruiter/${recruiterId}`, {
+                        headers: { ...getAuthHeaders() }
+                    });
                     const data = await res.json();
-                    setInternships(data);
+                    const list = Array.isArray(data) ? data : [];
+                    setInternships(list);
                     
-                    if (data.length > 0) {
+                    if (list.length > 0) {
                         if (!selectedInternship) {
-                            fetchApplications(data[0].id);
+                            fetchApplications(list[0].id);
                         } else {
                             fetchApplications(selectedInternship);
                         }
                     }
                 } catch (e) {
-                    console.error(e);
+                    console.error("Error fetching internships:", e);
                 }
             };
 
             const fetchApplications = async (internshipId) => {
                 try {
-                    const res = await fetch(`/api/applications/internship/${internshipId}`);
+                    const res = await fetch(`/api/applications/internship/${internshipId}`, {
+                        headers: { ...getAuthHeaders() }
+                    });
                     const data = await res.json();
-                    setApplications(data);
+                    setApplications(Array.isArray(data) ? data : []);
                     setSelectedInternship(internshipId);
                 } catch (e) {
-                    console.error(e);
+                    console.error("Error fetching applications:", e);
                 }
             };
 
             const fetchMessagedStudents = async () => {
                 try {
-                    const res = await fetch(`/api/messages/recruiter/${recruiterId}`);
+                    const res = await fetch(`/api/messages/recruiter/${recruiterId}`, {
+                        headers: { ...getAuthHeaders() }
+                    });
                     const data = await res.json();
-                    setChatStudents(data);
+                    const list = Array.isArray(data) ? data : [];
+                    setChatStudents(list);
                     
-                    if (data.length > 0) {
+                    if (list.length > 0) {
                         if (!activeChatStudent) {
-                            setActiveChatStudent({ id: data[0].student_id, email: data[0].student_email });
-                            fetchMessages(data[0].student_id);
+                            setActiveChatStudent({ id: list[0].student_id, email: list[0].student_email });
+                            fetchMessages(list[0].student_id);
                         } else {
                             fetchMessages(activeChatStudent.id);
                         }
                     }
                 } catch (e) {
-                    console.error(e);
+                    console.error("Error fetching messaged students:", e);
                 }
             };
 
             const fetchMessages = async (studentId) => {
                 try {
-                    const res = await fetch(`/api/messages/${recruiterId}/${studentId}`);
+                    const res = await fetch(`/api/messages/${recruiterId}/${studentId}`, {
+                        headers: { ...getAuthHeaders() }
+                    });
                     const data = await res.json();
-                    setMessages(data);
+                    setMessages(Array.isArray(data) ? data : []);
                 } catch (e) {
-                    console.error(e);
+                    console.error("Error fetching messages:", e);
                 }
             };
 
             const handlePost = async (e) => {
                 e.preventDefault();
                 try {
-                    await fetch('/api/internships', {
+                    const res = await fetch('/api/internships', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({ recruiter_id: recruiterId, title, description, stipend, location, type })
                     });
-                    alert("Internship posted successfully!");
-                    setTitle(''); setDescription(''); setStipend(''); setLocation('');
-                    setActiveTab('listings');
+                    if (res.ok) {
+                        alert("Internship posted successfully!");
+                        setTitle(''); setDescription(''); setStipend(''); setLocation('');
+                        setActiveTab('listings');
+                    } else {
+                        const data = await res.json();
+                        alert(data.error || "Error posting internship");
+                    }
                 } catch (e) {
                     alert("Error posting internship");
+                }
+            };
+
+            const handleDeleteInternship = async (e, id) => {
+                e.stopPropagation();
+                if (!confirm("Are you sure you want to archive this internship?")) return;
+                try {
+                    const res = await fetch(`/api/internships/${id}`, {
+                        method: 'DELETE',
+                        headers: { ...getAuthHeaders() }
+                    });
+                    if (res.ok) {
+                        alert("Internship archived successfully");
+                        fetchInternships();
+                        if (selectedInternship === id) setSelectedInternship(null);
+                    } else {
+                        alert("Failed to archive internship");
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+            };
+
+            const handleSaveEdit = async (e) => {
+                e.preventDefault();
+                try {
+                    const res = await fetch(`/api/internships/${editingInternship.id}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                        body: JSON.stringify({
+                            title: editingInternship.title,
+                            description: editingInternship.description,
+                            stipend: editingInternship.stipend,
+                            location: editingInternship.location,
+                            type: editingInternship.type,
+                            status: editingInternship.status || 'Open'
+                        })
+                    });
+                    if (res.ok) {
+                        alert("Internship updated successfully!");
+                        setEditingInternship(null);
+                        fetchInternships();
+                    } else {
+                        const errData = await res.json();
+                        alert(errData.error || "Update failed");
+                    }
+                } catch (err) {
+                    console.error(err);
                 }
             };
 
@@ -191,7 +260,7 @@
                 try {
                     await fetch(`/api/applications/${appId}/status`, {
                         method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({ status })
                     });
                     fetchApplications(selectedInternship);
@@ -216,7 +285,7 @@
                 try {
                     await fetch('/api/messages', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({
                             recruiter_id: recruiterId,
                             student_id: activeChatStudent.id,
@@ -233,6 +302,8 @@
 
             const handleLogout = () => {
                 localStorage.removeItem('recruiterId');
+                localStorage.removeItem('recruiterEmail');
+                localStorage.removeItem('authToken');
                 window.location.href = 'landing_page.html';
             };
 
@@ -283,13 +354,126 @@
                                     <div className="space-y-4">
                                         {internships.map(internship => (
                                             <div key={internship.id} onClick={() => fetchApplications(internship.id)} className={`p-4 rounded-xl border cursor-pointer transition ${selectedInternship === internship.id ? 'border-primary bg-teal-50' : 'border-gray-200 bg-white hover:border-primary'}`}>
-                                                <h3 className="font-bold text-gray-900">{internship.title}</h3>
-                                                <p className="text-sm text-gray-500 mt-1">{internship.location} • {internship.type}</p>
-                                                <p className="text-sm text-primary font-medium mt-2">{internship.stipend}</p>
+                                                <div className="flex justify-between items-start">
+                                                    <div>
+                                                        <h3 className="font-bold text-gray-900">{internship.title}</h3>
+                                                        <p className="text-sm text-gray-500 mt-1">{internship.location} • {internship.type}</p>
+                                                        <p className="text-sm text-primary font-medium mt-2">{internship.stipend}</p>
+                                                    </div>
+                                                    <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
+                                                        <button 
+                                                            onClick={(e) => { e.stopPropagation(); setEditingInternship({ ...internship }); }} 
+                                                            className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded font-medium transition"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                        <button 
+                                                            onClick={(e) => handleDeleteInternship(e, internship.id)} 
+                                                            className="text-xs bg-red-50 hover:bg-red-100 text-red-600 px-2 py-1 rounded font-medium transition"
+                                                        >
+                                                            Archive
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
                                         ))}
                                         {internships.length === 0 && <p className="text-gray-500">You haven't posted any internships yet.</p>}
                                     </div>
+
+                                    {/* Edit Internship Modal */}
+                                    {editingInternship && (
+                                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                                            <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4">
+                                                <div className="flex justify-between items-center border-b pb-3">
+                                                    <h3 className="font-bold text-lg text-gray-900">Edit Internship</h3>
+                                                    <button onClick={() => setEditingInternship(null)} className="text-gray-400 hover:text-gray-600 font-bold text-xl">&times;</button>
+                                                </div>
+                                                <form onSubmit={handleSaveEdit} className="space-y-4">
+                                                    <div>
+                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Title</label>
+                                                        <input 
+                                                            type="text" 
+                                                            value={editingInternship.title} 
+                                                            onChange={e => setEditingInternship({ ...editingInternship, title: e.target.value })} 
+                                                            required 
+                                                            className="w-full text-sm border p-2 rounded-lg"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Stipend</label>
+                                                        <input 
+                                                            type="text" 
+                                                            value={editingInternship.stipend} 
+                                                            onChange={e => setEditingInternship({ ...editingInternship, stipend: e.target.value })} 
+                                                            required 
+                                                            className="w-full text-sm border p-2 rounded-lg"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Location</label>
+                                                        <input 
+                                                            type="text" 
+                                                            value={editingInternship.location} 
+                                                            onChange={e => setEditingInternship({ ...editingInternship, location: e.target.value })} 
+                                                            required 
+                                                            className="w-full text-sm border p-2 rounded-lg"
+                                                        />
+                                                    </div>
+                                                    <div className="flex gap-4">
+                                                        <div className="flex-1">
+                                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Type</label>
+                                                            <select 
+                                                                value={editingInternship.type} 
+                                                                onChange={e => setEditingInternship({ ...editingInternship, type: e.target.value })} 
+                                                                className="w-full text-sm border p-2 rounded-lg"
+                                                            >
+                                                                <option>Remote</option>
+                                                                <option>Hybrid</option>
+                                                                <option>On-site</option>
+                                                            </select>
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Status</label>
+                                                            <select 
+                                                                value={editingInternship.status || 'Open'} 
+                                                                onChange={e => setEditingInternship({ ...editingInternship, status: e.target.value })} 
+                                                                className="w-full text-sm border p-2 rounded-lg"
+                                                            >
+                                                                <option value="Open">Open</option>
+                                                                <option value="Closed">Closed</option>
+                                                                <option value="Draft">Draft</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Description</label>
+                                                        <textarea 
+                                                            rows="3" 
+                                                            value={editingInternship.description} 
+                                                            onChange={e => setEditingInternship({ ...editingInternship, description: e.target.value })} 
+                                                            required 
+                                                            className="w-full text-sm border p-2 rounded-lg"
+                                                        />
+                                                    </div>
+                                                    <div className="flex justify-end gap-2 pt-2 border-t">
+                                                        <button 
+                                                            type="button" 
+                                                            onClick={() => setEditingInternship(null)} 
+                                                            className="px-4 py-2 border rounded-lg text-sm text-gray-700 hover:bg-gray-50"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                        <button 
+                                                            type="submit" 
+                                                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-teal-800"
+                                                        >
+                                                            Save Changes
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="lg:w-2/3">
                                     {selectedInternship ? (
