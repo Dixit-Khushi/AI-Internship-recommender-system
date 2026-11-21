@@ -80,6 +80,15 @@ const calculateProfileCompleteness = (profile) => {
     return Math.min(100, score);
 };
 
+/** Helper to prevent external AI calls from hanging the server */
+const withTimeout = (promise, ms = 4500) => {
+    let timeoutId;
+    const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(`AI service timeout after ${ms}ms`)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // App & AI initialisation
 // ─────────────────────────────────────────────────────────────────────────────
@@ -644,14 +653,17 @@ Return ONLY a valid JSON object with this schema, no other text:
 Resume Text:
 ${resumeText.slice(0, 8000)}
                 `;
-                const response = await ai.models.generateContent({
-                    model: 'gemini-3.8-flash',
-                    contents: prompt,
-                    config: { responseMimeType: 'application/json' }
-                });
+                const response = await withTimeout(
+                    ai.models.generateContent({
+                        model: 'gemini-3.8-flash',
+                        contents: prompt,
+                        config: { responseMimeType: 'application/json' }
+                    }),
+                    5000
+                );
                 parsedData = JSON.parse(response.text);
             } catch (aiErr) {
-                console.warn('Gemini extraction failed, using heuristic fallback:', aiErr.message);
+                console.warn('AI extraction timed out or failed, using heuristic fallback:', aiErr.message);
                 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 const COMMON_SKILLS = ['JavaScript', 'Python', 'React', 'Node.js', 'SQL', 'HTML', 'CSS', 'Java', 'Git', 'C++', 'Data Analysis', 'Machine Learning'];
                 parsedData.skills = COMMON_SKILLS.filter(s => new RegExp(`\\b${escapeRegex(s)}\\b`, 'i').test(resumeText));
@@ -776,11 +788,14 @@ Candidate Skills: ${profile.skills}
 Internships: ${JSON.stringify(top5.map(i => ({ id: i.id, title: i.title, description: i.description?.slice(0, 200) })))}
 Return ONLY a JSON array: [{"internship_id": 1, "match_score": 92, "reasoning": "..."}]
                             `;
-                            const response = await ai.models.generateContent({
-                                model: 'gemini-3.8-flash',
-                                contents: prompt,
-                                config: { responseMimeType: 'application/json' }
-                            });
+                            const response = await withTimeout(
+                                ai.models.generateContent({
+                                    model: 'gemini-3.8-flash',
+                                    contents: prompt,
+                                    config: { responseMimeType: 'application/json' }
+                                }),
+                                4000
+                            );
                             const aiResults = JSON.parse(response.text);
                             aiResults.forEach(({ internship_id, match_score, reasoning }) => {
                                 const found = ranked.find(v => v.id === internship_id);
@@ -788,7 +803,7 @@ Return ONLY a JSON array: [{"internship_id": 1, "match_score": 92, "reasoning": 
                             });
                         } catch (enrichErr) {
                             // Non-fatal: vector/embedding scores are still valid
-                            console.log('AI enrichment skipped:', enrichErr.message);
+                            console.log('AI enrichment skipped (vector ranking used):', enrichErr.message);
                         }
                     }
 

@@ -221,23 +221,42 @@
             }, [activeTab, studentId]);
 
             const fetchAllData = async (id) => {
+                setIsLoadingRecs(true);
                 try {
-                    // Try AI/Vector recommendations first
-                    setIsLoadingRecs(true);
-                    const recRes = await fetch(`/api/recommendations/${id}`, {
-                        headers: { ...getAuthHeaders() }
-                    });
-                    if (recRes.ok) {
-                        setInternships(await recRes.json());
-                    } else {
+                    // Try AI/Vector recommendations with a 5s client-side timeout
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                    try {
+                        const recRes = await fetch(`/api/recommendations/${id}`, {
+                            headers: { ...getAuthHeaders() },
+                            signal: controller.signal
+                        });
+                        clearTimeout(timeoutId);
+                        if (recRes.ok) {
+                            const recData = await recRes.json();
+                            if (Array.isArray(recData) && recData.length > 0) {
+                                setInternships(recData);
+                                setMatchedInternships(recData);
+                            } else {
+                                const intRes = await fetch('/api/internships');
+                                const data = await intRes.json();
+                                setInternships(Array.isArray(data) ? data : (data.internships || []));
+                            }
+                        } else {
+                            const intRes = await fetch('/api/internships');
+                            const data = await intRes.json();
+                            setInternships(Array.isArray(data) ? data : (data.internships || []));
+                        }
+                    } catch (recErr) {
+                        clearTimeout(timeoutId);
+                        console.warn("Recommendations timeout/fallback:", recErr.message);
                         const intRes = await fetch('/api/internships');
                         const data = await intRes.json();
                         setInternships(Array.isArray(data) ? data : (data.internships || []));
                     }
                 } catch(e) {
-                    const intRes = await fetch('/api/internships');
-                    const data = await intRes.json();
-                    setInternships(Array.isArray(data) ? data : (data.internships || []));
+                    console.error("Error fetching internships:", e);
                 } finally {
                     setIsLoadingRecs(false);
                 }
@@ -275,6 +294,7 @@
                     return;
                 }
                 setIsUploading(true);
+                setIsLoadingRecs(true);
                 setUploadStatus('');
                 try {
                     const formData = new FormData();
@@ -299,7 +319,7 @@
                             setInternships(data.matched_internships);
                         } else {
                             // Fallback: reload recommendations via separate call
-                            fetchAllData(studentId);
+                            await fetchAllData(studentId);
                         }
                     } else {
                         setUploadStatus('error');
@@ -310,6 +330,7 @@
                     alert('Failed to upload resume. Check server connection.');
                 } finally {
                     setIsUploading(false);
+                    setIsLoadingRecs(false);
                 }
             };
 
@@ -554,7 +575,7 @@
                                     {isLoadingRecs ? (
                                         <div className="flex flex-col items-center justify-center py-16 text-gray-400">
                                             <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
-                                            <p className="font-medium">Gemini AI is finding your best matches...</p>
+                                            <p className="font-medium">Analyzing your profile & finding your best matches...</p>
                                         </div>
                                     ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -678,7 +699,7 @@
                                                 {isUploading ? 'Analyzing Resume...' : 'Upload Resume'}
                                             </h4>
                                             <p className="text-xs text-sky-600">
-                                                {isUploading ? 'Gemini AI is reading your PDF' : 'Get AI-powered job matches'}
+                                                {isUploading ? 'Extracting skills & finding matches...' : 'Get AI-powered job matches'}
                                             </p>
                                         </div>
                                     </button>
