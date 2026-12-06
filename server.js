@@ -8,6 +8,7 @@ const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
 const path = require('path');
+const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const multer = require('multer');
 const PDFParser = require('pdf2json');
@@ -15,7 +16,7 @@ const rateLimit = require('express-rate-limit');
 const { GoogleGenAI } = require('@google/genai');
 
 const db = require('./db');
-const { generateToken, authenticateToken, requireRole, requireSelfOrRole } = require('./middleware/auth');
+const { generateToken, authenticateToken, requireRole, requireSelfOrRole, revokeToken } = require('./middleware/auth');
 const {
     validate,
     authSchema,
@@ -27,7 +28,9 @@ const {
     messageSchema,
     companyCreateSchema,
     companyUpdateSchema,
-    studentProfileUpdateSchema
+    studentProfileUpdateSchema,
+    forgotPasswordSchema,
+    resetPasswordSchema
 } = require('./middleware/validation');
 const { rankByVectorSimilarity, rankByEmbeddingSimilarity } = require('./services/vector_matching');
 const { generateAndStore, getEmbedding } = require('./services/embedding_service');
@@ -203,17 +206,29 @@ app.post('/api/register', authLimiter, validate(registerSchema), async (req, res
     const { email, password } = req.body;
     try {
         const hash = await bcrypt.hash(password, 10);
+        const rawVerifyToken = crypto.randomBytes(24).toString('hex');
+        const verifyHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+
         db.run(
-            `INSERT INTO users (email, password, role) VALUES (?, ?, 'student')`,
-            [email, hash],
+            `INSERT INTO users (email, password, role, email_verified, verification_token) VALUES (?, ?, 'student', 0, ?)`,
+            [email, hash, verifyHash],
             function (err) {
                 if (err) {
-                    return err.message.includes('UNIQUE constraint failed')
+                    return (err.message.includes('UNIQUE constraint failed') || err.message.includes('duplicate key'))
                         ? res.status(400).json({ error: 'Email already registered' })
                         : res.status(500).json({ error: 'Database error' });
                 }
                 const token = generateToken({ id: this.lastID, email, role: 'student' });
-                res.status(201).json({ message: 'User registered successfully', userId: this.lastID, token, role: 'student' });
+                const verificationUrl = `/api/verify-email?token=${rawVerifyToken}`;
+                console.log(`[Email Verification] ${email} → http://localhost:${PORT}${verificationUrl}`);
+                res.status(201).json({
+                    message: 'User registered successfully',
+                    userId: this.lastID,
+                    token,
+                    role: 'student',
+                    emailVerified: false,
+                    verificationUrl: process.env.NODE_ENV !== 'production' ? verificationUrl : undefined
+                });
             }
         );
     } catch (_) {
@@ -230,7 +245,14 @@ app.post('/api/login', authLimiter, validate(authSchema), (req, res) => {
         const match = await bcrypt.compare(password, row.password);
         if (!match) return res.status(401).json({ error: 'Invalid email or password' });
         const token = generateToken({ id: row.id, email: row.email, role: row.role });
-        res.json({ message: 'Login successful', userId: row.id, email: row.email, role: row.role, token });
+        res.json({
+            message: 'Login successful',
+            userId: row.id,
+            email: row.email,
+            role: row.role,
+            emailVerified: Boolean(row.email_verified),
+            token
+        });
     });
 });
 
@@ -239,28 +261,38 @@ app.post('/api/recruiter_register', authLimiter, validate(registerSchema), async
     const { email, password } = req.body;
     try {
         const hash = await bcrypt.hash(password, 10);
+        const rawVerifyToken = crypto.randomBytes(24).toString('hex');
+        const verifyHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
 
         // Insert into unified users table first to get a canonical user ID
         db.run(
-            `INSERT INTO users (email, password, role) VALUES (?, ?, 'recruiter')`,
-            [email, hash],
+            `INSERT INTO users (email, password, role, email_verified, verification_token) VALUES (?, ?, 'recruiter', 0, ?)`,
+            [email, hash, verifyHash],
             function (err) {
                 if (err) {
-                    return err.message.includes('UNIQUE constraint failed')
+                    return (err.message.includes('UNIQUE constraint failed') || err.message.includes('duplicate key'))
                         ? res.status(400).json({ error: 'Email already registered' })
                         : res.status(500).json({ error: 'Database error' });
                 }
                 const userId = this.lastID;
 
                 // Mirror into recruiters table using the same user ID for backward compat
-                // with any existing queries that JOIN on recruiters.id
                 db.run(
                     `INSERT INTO recruiters (id, email, password) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING`,
                     [userId, email, hash]
                 );
 
                 const token = generateToken({ id: userId, email, role: 'recruiter' });
-                res.status(201).json({ message: 'Recruiter registered successfully', recruiterId: userId, token, role: 'recruiter' });
+                const verificationUrl = `/api/verify-email?token=${rawVerifyToken}`;
+                console.log(`[Email Verification] ${email} → http://localhost:${PORT}${verificationUrl}`);
+                res.status(201).json({
+                    message: 'Recruiter registered successfully',
+                    recruiterId: userId,
+                    token,
+                    role: 'recruiter',
+                    emailVerified: false,
+                    verificationUrl: process.env.NODE_ENV !== 'production' ? verificationUrl : undefined
+                });
             }
         );
     } catch (_) {
@@ -277,8 +309,107 @@ app.post('/api/recruiter_login', authLimiter, validate(authSchema), (req, res) =
         const match = await bcrypt.compare(password, row.password);
         if (!match) return res.status(401).json({ error: 'Invalid email or password' });
         const token = generateToken({ id: row.id, email: row.email, role: 'recruiter' });
-        res.json({ message: 'Login successful', recruiterId: row.id, email: row.email, role: 'recruiter', token });
+        res.json({
+            message: 'Login successful',
+            recruiterId: row.id,
+            email: row.email,
+            role: 'recruiter',
+            emailVerified: Boolean(row.email_verified),
+            token
+        });
     });
+});
+
+// ── Logout (server-side token revocation) ─────────────────────────────────────
+app.post('/api/logout', authenticateToken, (req, res) => {
+    revokeToken(req.authToken);
+    res.json({ message: 'Logged out successfully' });
+});
+
+// ── Verify Email ──────────────────────────────────────────────────────────────
+app.get('/api/verify-email', (req, res) => {
+    const rawToken = req.query.token;
+    if (!rawToken || typeof rawToken !== 'string') {
+        return res.status(400).send('Invalid verification link.');
+    }
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    db.get(`SELECT id, email, role FROM users WHERE verification_token = ?`, [tokenHash], (err, user) => {
+        if (err) return res.status(500).send('Database error');
+        if (!user) return res.status(400).send('Verification link is invalid or already used.');
+        db.run(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = ?`, [user.id], (uErr) => {
+            if (uErr) return res.status(500).send('Could not verify email.');
+            const loginTarget = user.role === 'recruiter' ? '/recruiter_auth.html?verified=1' : '/student_auth.html?verified=1';
+            res.send(`<!DOCTYPE html><html><head><title>Email Verified</title><script src="https://cdn.tailwindcss.com"></script></head><body class="bg-slate-50 flex items-center justify-center min-h-screen p-6"><div class="bg-white rounded-2xl shadow-lg p-8 max-w-md text-center space-y-4"><div class="text-4xl">✅</div><h1 class="text-2xl font-bold text-slate-900">Email Verified!</h1><p class="text-sm text-gray-600">Your email <strong>${user.email}</strong> has been verified.</p><a href="${loginTarget}" class="inline-block bg-sky-600 text-white font-semibold px-6 py-2.5 rounded-lg hover:bg-sky-700">Continue to Login</a></div></body></html>`);
+        });
+    });
+});
+
+app.post('/api/resend-verification', authenticateToken, (req, res) => {
+    const rawVerifyToken = crypto.randomBytes(24).toString('hex');
+    const verifyHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+    db.run(`UPDATE users SET verification_token = ? WHERE id = ?`, [verifyHash, req.user.id], (err) => {
+        if (err) return res.status(500).json({ error: 'Database error' });
+        const verificationUrl = `/api/verify-email?token=${rawVerifyToken}`;
+        console.log(`[Email Verification] ${req.user.email} → http://localhost:${PORT}${verificationUrl}`);
+        res.json({
+            message: 'Verification link generated.',
+            verificationUrl: process.env.NODE_ENV !== 'production' ? verificationUrl : undefined
+        });
+    });
+});
+
+// ── Forgot & Reset Password ───────────────────────────────────────────────────
+app.post('/api/forgot-password', authLimiter, validate(forgotPasswordSchema), (req, res) => {
+    const { email } = req.body;
+    db.get(`SELECT id, email FROM users WHERE email = ?`, [email], (err, user) => {
+        if (err) return res.status(500).json({ error: 'Database error' });
+        if (!user) {
+            return res.json({ message: 'If that email is registered, a password reset link has been generated.' });
+        }
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = Date.now() + 15 * 60 * 1000;
+
+        db.run(
+            `INSERT INTO password_resets (user_id, token_hash, expires_at, used) VALUES (?, ?, ?, 0)`,
+            [user.id, tokenHash, expiresAt],
+            (insertErr) => {
+                if (insertErr) return res.status(500).json({ error: 'Could not create reset token' });
+                const resetUrl = `/reset_password.html?token=${rawToken}`;
+                console.log(`[Password Reset] ${user.email} → http://localhost:${PORT}${resetUrl}`);
+                res.json({
+                    message: 'If that email is registered, a password reset link has been generated.',
+                    resetUrl: process.env.NODE_ENV !== 'production' ? resetUrl : undefined
+                });
+            }
+        );
+    });
+});
+
+app.post('/api/reset-password', authLimiter, validate(resetPasswordSchema), async (req, res) => {
+    const { token, password } = req.body;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    db.get(
+        `SELECT * FROM password_resets WHERE token_hash = ? AND used = 0 ORDER BY id DESC LIMIT 1`,
+        [tokenHash],
+        async (err, resetRow) => {
+            if (err) return res.status(500).json({ error: 'Database error' });
+            if (!resetRow || Date.now() > Number(resetRow.expires_at)) {
+                return res.status(400).json({ error: 'Reset link is invalid or has expired.' });
+            }
+            try {
+                const newHash = await bcrypt.hash(password, 10);
+                db.run(`UPDATE users SET password = ? WHERE id = ?`, [newHash, resetRow.user_id], (uErr) => {
+                    if (uErr) return res.status(500).json({ error: 'Failed to update password' });
+                    db.run(`UPDATE recruiters SET password = ? WHERE id = ?`, [newHash, resetRow.user_id]);
+                    db.run(`UPDATE password_resets SET used = 1 WHERE id = ?`, [resetRow.id]);
+                    res.json({ message: 'Password updated successfully! You can now sign in.' });
+                });
+            } catch (_) {
+                res.status(500).json({ error: 'Server error resetting password' });
+            }
+        }
+    );
 });
 
 // =============================================================================
@@ -922,6 +1053,18 @@ Return ONLY a JSON array: [{"internship_id": 1, "match_score": 92, "reasoning": 
             }
         });
     });
+});
+
+// =============================================================================
+// 404 HANDLERS
+// =============================================================================
+
+app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+});
+
+app.use((_req, res) => {
+    res.status(404).sendFile(path.join(__dirname, 'Frontend', '404.html'));
 });
 
 // =============================================================================

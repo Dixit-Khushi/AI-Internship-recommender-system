@@ -1,7 +1,31 @@
 // middleware/auth.js
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const db = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'internai_default_secret_key_change_in_production';
+const revokedCache = new Set();
+
+const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+/**
+ * Revoke a JWT token so it can no longer be used after logout.
+ */
+function revokeToken(token) {
+    if (!token) return;
+    const tokenHash = hashToken(token);
+    revokedCache.add(tokenHash);
+    let expiresAt = null;
+    try {
+        const decoded = jwt.decode(token);
+        if (decoded && decoded.exp) expiresAt = decoded.exp;
+    } catch (_) {}
+    db.run(
+        `INSERT INTO revoked_tokens (token_hash, expires_at) VALUES (?, ?) ON CONFLICT(token_hash) DO NOTHING`,
+        [tokenHash, expiresAt],
+        () => {}
+    );
+}
 
 /**
  * Generate a signed JWT token.
@@ -14,9 +38,7 @@ function generateToken(payload) {
 
 /**
  * STRICT JWT authentication middleware.
- * Requires a valid Bearer token in the Authorization header.
- * The legacy x-student-id/body fallback has been removed — it was a
- * critical security hole allowing any caller to impersonate any user.
+ * Requires a valid, non-revoked Bearer token in the Authorization header.
  */
 function authenticateToken(req, res, next) {
     const authHeader = req.headers['authorization'];
@@ -32,7 +54,18 @@ function authenticateToken(req, res, next) {
 
     try {
         req.user = jwt.verify(token, JWT_SECRET);
-        next();
+        const tokenHash = hashToken(token);
+        if (revokedCache.has(tokenHash)) {
+            return res.status(401).json({ error: 'Session has been logged out. Please sign in again.' });
+        }
+        db.get(`SELECT 1 FROM revoked_tokens WHERE token_hash = ?`, [tokenHash], (err, row) => {
+            if (!err && row) {
+                revokedCache.add(tokenHash);
+                return res.status(401).json({ error: 'Session has been logged out. Please sign in again.' });
+            }
+            req.authToken = token;
+            next();
+        });
     } catch (err) {
         if (err.name === 'TokenExpiredError') {
             return res.status(401).json({
@@ -115,5 +148,6 @@ module.exports = {
     optionalAuth,
     requireRole,
     requireSelfOrRole,
+    revokeToken,
     JWT_SECRET
 };

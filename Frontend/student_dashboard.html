@@ -406,6 +406,7 @@
             const [newMessage, setNewMessage] = useState('');
             const [isLoadingChat, setIsLoadingChat] = useState(false);
             const [isSendingMsg, setIsSendingMsg] = useState(false);
+            const messagesEndRef = useRef(null);
 
             const showToast = (message, type = 'success') => {
                 setToast({ message, type });
@@ -824,12 +825,20 @@
                 handleSearch(alertPrefs.keyword, alertPrefs.location, alertPrefs.type);
             };
 
-            const handleLogout = () => {
+            const handleLogout = async () => {
+                try {
+                    await fetch('/api/logout', { method: 'POST', headers: { ...getAuthHeaders() } });
+                } catch (_) {}
                 localStorage.removeItem('studentId');
                 localStorage.removeItem('studentEmail');
+                localStorage.removeItem('emailVerified');
                 localStorage.removeItem('authToken');
                 window.location.href = 'landing_page.html';
             };
+
+            useEffect(() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [messages.length]);
 
             const studentName = (studentEmail || 'Student').split('@')[0];
 
@@ -1425,6 +1434,7 @@
                                                         </div>
                                                     </div>
                                                 ))}
+                                                <div ref={messagesEndRef} />
                                             </div>
                                             <div className="p-4 border-t border-gray-200 bg-white">
                                                 <form onSubmit={handleSendMessage} className="flex gap-2">

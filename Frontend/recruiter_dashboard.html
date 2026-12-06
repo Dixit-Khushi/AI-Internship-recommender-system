@@ -64,8 +64,19 @@
             );
         };
 
-        const NavBar = ({ activeTab, setActiveTab, onLogout, recruiterEmail }) => {
+        const NavBar = ({ activeTab, setActiveTab, onLogout, recruiterEmail, notifications, unreadCount, onMarkAllRead }) => {
             const [mobileOpen, setMobileOpen] = useState(false);
+            const [bellOpen, setBellOpen] = useState(false);
+            const navRef = useRef(null);
+
+            useEffect(() => {
+                const handleOutside = (e) => {
+                    if (navRef.current && !navRef.current.contains(e.target)) setBellOpen(false);
+                };
+                document.addEventListener('mousedown', handleOutside);
+                return () => document.removeEventListener('mousedown', handleOutside);
+            }, []);
+
             const tabs = [
                 { id: 'post', label: 'Post Internship' },
                 { id: 'listings', label: 'My Listings' },
@@ -74,7 +85,7 @@
             ];
 
             return (
-                <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+                <header ref={navRef} className="bg-white border-b border-gray-200 sticky top-0 z-50">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                         <div className="flex justify-between items-center h-16">
                             <div className="flex items-center">
@@ -104,7 +115,42 @@
                                     ))}
                                 </nav>
                             </div>
-                            <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-3">
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setBellOpen(!bellOpen); if (!bellOpen) onMarkAllRead(); }}
+                                        className="relative p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition"
+                                        aria-label="Notifications"
+                                    >
+                                        {unreadCount > 0 && (
+                                            <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white ring-2 ring-white">
+                                                {unreadCount}
+                                            </span>
+                                        )}
+                                        <Icon name="bell" size={20} />
+                                    </button>
+                                    {bellOpen && (
+                                        <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-200 py-2 z-50">
+                                            <div className="px-4 py-2 border-b border-gray-100 font-bold text-sm text-gray-800">Notifications</div>
+                                            <div className="max-h-64 overflow-y-auto divide-y divide-gray-100">
+                                                {notifications.length > 0 ? notifications.map((n, i) => (
+                                                    <button
+                                                        key={i}
+                                                        type="button"
+                                                        onClick={() => { setBellOpen(false); n.onClick && n.onClick(); }}
+                                                        className="w-full text-left px-4 py-3 hover:bg-slate-50 transition"
+                                                    >
+                                                        <p className="text-xs font-semibold text-gray-800">{n.title}</p>
+                                                        <p className="text-xs text-gray-500 mt-0.5">{n.desc}</p>
+                                                    </button>
+                                                )) : (
+                                                    <p className="px-4 py-6 text-center text-xs text-gray-400">No new notifications.</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
                                 <span className="hidden sm:inline text-xs text-gray-500 font-medium">{recruiterEmail}</span>
                                 <button onClick={onLogout} className="text-sm font-medium text-red-600 hover:text-red-700 transition">Logout</button>
                             </div>
@@ -164,6 +210,8 @@
             const [newMessage, setNewMessage] = useState('');
             const [isLoadingChat, setIsLoadingChat] = useState(false);
             const [isSendingMsg, setIsSendingMsg] = useState(false);
+            const [notificationsRead, setNotificationsRead] = useState(false);
+            const messagesEndRef = useRef(null);
 
             const showToast = (message, type = 'success') => {
                 setToast({ message, type });
@@ -482,17 +530,49 @@
                 }
             };
 
-            const handleLogout = () => {
+            const handleLogout = async () => {
+                try {
+                    await fetch('/api/logout', { method: 'POST', headers: { ...getAuthHeaders() } });
+                } catch (_) {}
                 localStorage.removeItem('recruiterId');
                 localStorage.removeItem('recruiterEmail');
+                localStorage.removeItem('emailVerified');
                 localStorage.removeItem('authToken');
                 window.location.href = 'landing_page.html';
             };
 
+            useEffect(() => {
+                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            }, [messages.length]);
+
+            const notifications = [];
+            if (applications.length > 0) {
+                notifications.push({
+                    title: `${applications.length} Applicant(s) on Selected Role`,
+                    desc: 'Review candidates or update their application status.',
+                    onClick: () => setActiveTab('listings')
+                });
+            }
+            if (!companyForm.name) {
+                notifications.push({
+                    title: 'Complete Your Company Profile',
+                    desc: 'Add your company name & website so students trust your postings.',
+                    onClick: () => setActiveTab('company')
+                });
+            }
+
             return (
                 <div className="min-h-screen pb-12">
                     <Toast toast={toast} onClose={() => setToast(null)} />
-                    <NavBar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} recruiterEmail={recruiterEmail} />
+                    <NavBar
+                        activeTab={activeTab}
+                        setActiveTab={setActiveTab}
+                        onLogout={handleLogout}
+                        recruiterEmail={recruiterEmail}
+                        notifications={notifications}
+                        unreadCount={notificationsRead ? 0 : notifications.length}
+                        onMarkAllRead={() => setNotificationsRead(true)}
+                    />
 
                     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                         {activeTab === 'post' && (
@@ -759,6 +839,7 @@
                                                     </div>
                                                 ))}
                                                 {messages.length === 0 && <p className="text-center text-gray-500 mt-10">Send the first message to start the conversation.</p>}
+                                                <div ref={messagesEndRef} />
                                             </div>
                                             <div className="p-4 border-t border-gray-200 bg-white">
                                                 <form onSubmit={handleSendMessage} className="flex gap-2">

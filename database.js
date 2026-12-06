@@ -30,10 +30,14 @@ const db = new sqlite3.Database(dbPath, (err) => {
             email TEXT UNIQUE,
             password TEXT,
             role TEXT DEFAULT 'student',
+            email_verified INTEGER DEFAULT 0,
+            verification_token TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`, (err) => {
             if (err) console.error('Error creating users table', err.message);
             addColumnIfNotExists('users', 'role', "TEXT DEFAULT 'student'");
+            addColumnIfNotExists('users', 'email_verified', "INTEGER DEFAULT 0");
+            addColumnIfNotExists('users', 'verification_token', "TEXT");
             addColumnIfNotExists('users', 'created_at', "DATETIME");
         });
 
@@ -154,6 +158,28 @@ const db = new sqlite3.Database(dbPath, (err) => {
             UNIQUE(entity_type, entity_id)
         )`, (err) => {
             if (err) console.error('Error creating embeddings table', err.message);
+        });
+
+        // 10. Password Reset Tokens
+        db.run(`CREATE TABLE IF NOT EXISTS password_resets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token_hash TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            used INTEGER DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        )`, (err) => {
+            if (err) console.error('Error creating password_resets table', err.message);
+        });
+
+        // 11. Revoked JWT Tokens (Logout Invalidation)
+        db.run(`CREATE TABLE IF NOT EXISTS revoked_tokens (
+            token_hash TEXT PRIMARY KEY,
+            expires_at INTEGER,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )`, (err) => {
+            if (err) console.error('Error creating revoked_tokens table', err.message);
         });
     }
 });

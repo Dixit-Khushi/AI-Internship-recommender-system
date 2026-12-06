@@ -117,6 +117,15 @@ const companyUpdateSchema = companyCreateSchema.partial();
 // 6. Student Profile schema
 // ─────────────────────────────────────────────────────────────────────────────
 
+const forgotPasswordSchema = z.object({
+    email: z.string().trim().email('Invalid email address format')
+});
+
+const resetPasswordSchema = z.object({
+    token: z.string().trim().min(10, 'Invalid or missing reset token'),
+    password: strongPasswordSchema
+});
+
 const studentProfileUpdateSchema = z.object({
     skills: z.array(z.string().trim().min(1)).max(50).optional(),
     experience: z.string().trim().max(4000).optional(),
@@ -164,5 +173,7 @@ module.exports = {
     messageSchema,
     companyCreateSchema,
     companyUpdateSchema,
-    studentProfileUpdateSchema
+    studentProfileUpdateSchema,
+    forgotPasswordSchema,
+    resetPasswordSchema
 };
