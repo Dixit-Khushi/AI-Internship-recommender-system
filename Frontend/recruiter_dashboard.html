@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en" class="scroll-smooth">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F766E' stroke-width='2'><path d='M13 10V3L4 14h7v7l9-11h-7z'/></svg>">
     <title>InternAI - Recruiter Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -10,8 +12,8 @@
             theme: {
                 extend: {
                     colors: {
-                        primary: '#0F766E', // Teal 700
-                        secondary: '#14B8A6', // Teal 500
+                        primary: '#0F766E',
+                        secondary: '#14B8A6',
                         darkText: '#1E293B',
                         lightBg: '#F8FAFC',
                     },
@@ -33,6 +35,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
+
 <body class="bg-lightBg text-darkText font-sans">
     <div id="root"></div>
 
@@ -40,116 +43,278 @@
         const { useState, useEffect, useRef } = window.React;
 
         const Icon = ({ name, size = 24, className = "" }) => {
-            return <span className={`inline-flex items-center justify-center ${className}`} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: `<i data-lucide="${name}"></i>` }} />;
+            const spanRef = useRef(null);
+            useEffect(() => {
+                if (spanRef.current && window.lucide) {
+                    spanRef.current.innerHTML = `<i data-lucide="${name}"></i>`;
+                    window.lucide.createIcons({ root: spanRef.current });
+                }
+            }, [name, size, className]);
+            return <span ref={spanRef} className={`inline-flex items-center justify-center ${className}`} style={{ width: size, height: size }} />;
         };
 
-        const NavBar = ({ activeTab, setActiveTab, onLogout }) => (
-            <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex justify-between items-center h-16">
-                        <div className="flex items-center">
-                            <div className="flex-shrink-0 flex items-center gap-2 cursor-pointer">
-                                <div className="bg-primary p-1.5 rounded-lg text-white">
-                                    <Icon name="briefcase" size={20} className="text-white" />
-                                </div>
-                                <span className="font-bold text-xl tracking-tight text-primary">InternAI Recruiter</span>
-                            </div>
-                            <nav className="hidden md:ml-8 md:flex space-x-8">
-                                <button onClick={() => setActiveTab('post')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'post' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>Post Internship</button>
-                                <button onClick={() => setActiveTab('listings')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'listings' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>My Listings</button>
-                                <button onClick={() => setActiveTab('messages')} className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === 'messages' ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>Messages</button>
-                            </nav>
-                        </div>
-                        <div className="flex items-center gap-4">
-                            <button onClick={onLogout} className="text-sm font-medium text-gray-500 hover:text-gray-700 transition">Logout</button>
-                        </div>
-                    </div>
+        const Toast = ({ toast, onClose }) => {
+            if (!toast) return null;
+            const styles = toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white';
+            return (
+                <div className={`fixed bottom-5 right-5 z-[100] flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg max-w-sm ${styles}`}>
+                    <span className="text-sm font-medium">{toast.message}</span>
+                    <button onClick={onClose} className="text-white/80 hover:text-white font-bold text-sm">✕</button>
                 </div>
-            </header>
-        );
+            );
+        };
+
+        const NavBar = ({ activeTab, setActiveTab, onLogout, recruiterEmail }) => {
+            const [mobileOpen, setMobileOpen] = useState(false);
+            const tabs = [
+                { id: 'post', label: 'Post Internship' },
+                { id: 'listings', label: 'My Listings' },
+                { id: 'company', label: 'Company Profile' },
+                { id: 'messages', label: 'Messages' }
+            ];
+
+            return (
+                <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="flex justify-between items-center h-16">
+                            <div className="flex items-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileOpen(!mobileOpen)}
+                                    className="md:hidden mr-2 p-2 rounded-lg text-gray-500 hover:bg-gray-100"
+                                    aria-label="Toggle Menu"
+                                >
+                                    <Icon name={mobileOpen ? 'x' : 'menu'} size={22} />
+                                </button>
+                                <div className="flex-shrink-0 flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('listings')}>
+                                    <div className="bg-primary p-1.5 rounded-lg text-white">
+                                        <Icon name="briefcase" size={20} className="text-white" />
+                                    </div>
+                                    <span className="font-bold text-xl tracking-tight text-primary">InternAI Recruiter</span>
+                                </div>
+                                <nav className="hidden md:ml-8 md:flex space-x-8">
+                                    {tabs.map(t => (
+                                        <button
+                                            key={t.id}
+                                            onClick={() => setActiveTab(t.id)}
+                                            className={`border-b-2 inline-flex items-center px-1 pt-1 text-sm font-medium transition ${activeTab === t.id ? 'border-primary text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}
+                                        >
+                                            {t.label}
+                                        </button>
+                                    ))}
+                                </nav>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <span className="hidden sm:inline text-xs text-gray-500 font-medium">{recruiterEmail}</span>
+                                <button onClick={onLogout} className="text-sm font-medium text-red-600 hover:text-red-700 transition">Logout</button>
+                            </div>
+                        </div>
+
+                        {mobileOpen && (
+                            <div className="md:hidden pb-3 pt-2 border-t border-gray-100 flex flex-col space-y-1">
+                                {tabs.map(t => (
+                                    <button
+                                        key={t.id}
+                                        onClick={() => { setActiveTab(t.id); setMobileOpen(false); }}
+                                        className={`text-left px-3 py-2 rounded-lg text-sm font-medium ${activeTab === t.id ? 'bg-teal-50 text-primary' : 'text-gray-600 hover:bg-gray-50'}`}
+                                    >
+                                        {t.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </header>
+            );
+        };
 
         const App = () => {
-            const containerRef = useRef(null);
             const [activeTab, setActiveTab] = useState('post');
             const [recruiterId, setRecruiterId] = useState(null);
-            
+            const [recruiterEmail, setRecruiterEmail] = useState('');
+            const [toast, setToast] = useState(null);
+
             // Post Form state
             const [title, setTitle] = useState('');
             const [description, setDescription] = useState('');
             const [stipend, setStipend] = useState('');
             const [location, setLocation] = useState('');
             const [type, setType] = useState('Remote');
+            const [isPosting, setIsPosting] = useState(false);
 
             // Data state
             const [internships, setInternships] = useState([]);
+            const [isLoadingInternships, setIsLoadingInternships] = useState(false);
             const [selectedInternship, setSelectedInternship] = useState(null);
             const [applications, setApplications] = useState([]);
+            const [isLoadingApps, setIsLoadingApps] = useState(false);
             const [editingInternship, setEditingInternship] = useState(null);
+            const [viewingCandidate, setViewingCandidate] = useState(null);
 
-            const getAuthHeaders = () => {
-                const token = localStorage.getItem('authToken');
-                return token ? { 'Authorization': `Bearer ${token}` } : {};
-            };
+            // Company Profile state
+            const [companyId, setCompanyId] = useState(null);
+            const [companyForm, setCompanyForm] = useState({ name: '', industry: '', location: '', website: '', description: '' });
+            const [isLoadingCompany, setIsLoadingCompany] = useState(false);
+            const [isSavingCompany, setIsSavingCompany] = useState(false);
 
             // Chat state
             const [chatStudents, setChatStudents] = useState([]);
             const [activeChatStudent, setActiveChatStudent] = useState(null);
             const [messages, setMessages] = useState([]);
             const [newMessage, setNewMessage] = useState('');
+            const [isLoadingChat, setIsLoadingChat] = useState(false);
+            const [isSendingMsg, setIsSendingMsg] = useState(false);
 
-            useEffect(() => {
-                if (window.lucide && containerRef.current) {
-                    window.lucide.createIcons({ root: containerRef.current });
+            const showToast = (message, type = 'success') => {
+                setToast({ message, type });
+                setTimeout(() => setToast(null), 4000);
+            };
+
+            const getAuthHeaders = () => {
+                const token = localStorage.getItem('authToken');
+                return token ? { 'Authorization': `Bearer ${token}` } : {};
+            };
+
+            const handleUnauthorized = (status) => {
+                if (status === 401 || status === 403) {
+                    localStorage.removeItem('recruiterId');
+                    localStorage.removeItem('recruiterEmail');
+                    localStorage.removeItem('authToken');
+                    window.location.href = 'recruiter_auth.html';
+                    return true;
                 }
-            });
+                return false;
+            };
+
+            const parseJsonArray = (val) => {
+                if (Array.isArray(val)) return val;
+                if (!val) return [];
+                try {
+                    const p = JSON.parse(val);
+                    return Array.isArray(p) ? p : [];
+                } catch (_) { return []; }
+            };
 
             useEffect(() => {
                 const id = localStorage.getItem('recruiterId');
-                if (!id) {
+                const email = localStorage.getItem('recruiterEmail');
+                const token = localStorage.getItem('authToken');
+                if (!id || !token) {
                     window.location.href = 'recruiter_auth.html';
                 } else {
                     setRecruiterId(id);
+                    setRecruiterEmail(email || '');
                 }
             }, []);
 
             useEffect(() => {
-                if (recruiterId) {
-                    if (activeTab === 'listings') fetchInternships();
-                    if (activeTab === 'messages') fetchMessagedStudents();
-                }
+                if (!recruiterId) return;
+                if (activeTab === 'listings') fetchInternships();
+                if (activeTab === 'company') fetchCompanyProfile();
             }, [activeTab, recruiterId]);
 
+            useEffect(() => {
+                if (!recruiterId || activeTab !== 'messages') return;
+                fetchMessagedStudents();
+                const timer = setInterval(() => {
+                    if (activeChatStudent) fetchMessages(activeChatStudent.id, true);
+                }, 5000);
+                return () => clearInterval(timer);
+            }, [activeTab, recruiterId, activeChatStudent?.id]);
+
+            const fetchCompanyProfile = async () => {
+                setIsLoadingCompany(true);
+                try {
+                    const res = await fetch(`/api/companies/recruiter/${recruiterId}`, {
+                        headers: { ...getAuthHeaders() }
+                    });
+                    if (handleUnauthorized(res.status)) return;
+                    const rows = await res.json();
+                    if (Array.isArray(rows) && rows.length > 0) {
+                        const c = rows[0];
+                        setCompanyId(c.id);
+                        setCompanyForm({
+                            name: c.name || '',
+                            industry: c.industry || '',
+                            location: c.location || '',
+                            website: c.website || '',
+                            description: c.description || ''
+                        });
+                    }
+                } catch (e) {
+                    showToast('Failed to load company profile.', 'error');
+                } finally {
+                    setIsLoadingCompany(false);
+                }
+            };
+
+            const handleSaveCompany = async (e) => {
+                e.preventDefault();
+                setIsSavingCompany(true);
+                try {
+                    const url = companyId ? `/api/companies/${companyId}` : '/api/companies';
+                    const method = companyId ? 'PUT' : 'POST';
+                    const res = await fetch(url, {
+                        method,
+                        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                        body: JSON.stringify(companyForm)
+                    });
+                    if (handleUnauthorized(res.status)) return;
+                    const data = await res.json();
+                    if (res.ok) {
+                        if (data.id && !companyId) setCompanyId(data.id);
+                        showToast('Company profile saved successfully!');
+                    } else {
+                        showToast(data.details || data.error || 'Could not save company profile.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Network error saving company profile.', 'error');
+                } finally {
+                    setIsSavingCompany(false);
+                }
+            };
+
             const fetchInternships = async () => {
+                setIsLoadingInternships(true);
                 try {
                     const res = await fetch(`/api/internships/recruiter/${recruiterId}`, {
                         headers: { ...getAuthHeaders() }
                     });
+                    if (handleUnauthorized(res.status)) return;
                     const data = await res.json();
                     const list = Array.isArray(data) ? data : [];
                     setInternships(list);
-                    
+
                     if (list.length > 0) {
-                        if (!selectedInternship) {
-                            fetchApplications(list[0].id);
-                        } else {
-                            fetchApplications(selectedInternship);
-                        }
+                        const targetId = selectedInternship && list.some(i => i.id === selectedInternship)
+                            ? selectedInternship
+                            : list[0].id;
+                        fetchApplications(targetId);
+                    } else {
+                        setSelectedInternship(null);
+                        setApplications([]);
                     }
                 } catch (e) {
-                    console.error("Error fetching internships:", e);
+                    showToast('Failed to load your internships.', 'error');
+                } finally {
+                    setIsLoadingInternships(false);
                 }
             };
 
             const fetchApplications = async (internshipId) => {
+                setIsLoadingApps(true);
                 try {
                     const res = await fetch(`/api/applications/internship/${internshipId}`, {
                         headers: { ...getAuthHeaders() }
                     });
+                    if (handleUnauthorized(res.status)) return;
                     const data = await res.json();
                     setApplications(Array.isArray(data) ? data : []);
                     setSelectedInternship(internshipId);
                 } catch (e) {
-                    console.error("Error fetching applications:", e);
+                    showToast('Failed to load applicants.', 'error');
+                } finally {
+                    setIsLoadingApps(false);
                 }
             };
 
@@ -158,73 +323,78 @@
                     const res = await fetch(`/api/messages/recruiter/${recruiterId}`, {
                         headers: { ...getAuthHeaders() }
                     });
+                    if (handleUnauthorized(res.status)) return;
                     const data = await res.json();
                     const list = Array.isArray(data) ? data : [];
                     setChatStudents(list);
-                    
-                    if (list.length > 0) {
-                        if (!activeChatStudent) {
-                            setActiveChatStudent({ id: list[0].student_id, email: list[0].student_email });
-                            fetchMessages(list[0].student_id);
-                        } else {
-                            fetchMessages(activeChatStudent.id);
-                        }
+
+                    if (list.length > 0 && !activeChatStudent) {
+                        setActiveChatStudent({ id: list[0].student_id, email: list[0].student_email });
+                        fetchMessages(list[0].student_id);
                     }
                 } catch (e) {
-                    console.error("Error fetching messaged students:", e);
+                    console.error('Error fetching messaged students:', e);
                 }
             };
 
-            const fetchMessages = async (studentId) => {
+            const fetchMessages = async (studentId, silent = false) => {
+                if (!silent) setIsLoadingChat(true);
                 try {
                     const res = await fetch(`/api/messages/${recruiterId}/${studentId}`, {
                         headers: { ...getAuthHeaders() }
                     });
+                    if (handleUnauthorized(res.status)) return;
                     const data = await res.json();
                     setMessages(Array.isArray(data) ? data : []);
                 } catch (e) {
-                    console.error("Error fetching messages:", e);
+                    if (!silent) showToast('Failed to load messages.', 'error');
+                } finally {
+                    if (!silent) setIsLoadingChat(false);
                 }
             };
 
             const handlePost = async (e) => {
                 e.preventDefault();
+                setIsPosting(true);
                 try {
                     const res = await fetch('/api/internships', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({ recruiter_id: recruiterId, title, description, stipend, location, type })
                     });
+                    if (handleUnauthorized(res.status)) return;
+                    const data = await res.json();
                     if (res.ok) {
-                        alert("Internship posted successfully!");
+                        showToast('Internship posted successfully!');
                         setTitle(''); setDescription(''); setStipend(''); setLocation('');
                         setActiveTab('listings');
                     } else {
-                        const data = await res.json();
-                        alert(data.error || "Error posting internship");
+                        showToast(data.details || data.error || 'Error posting internship', 'error');
                     }
                 } catch (e) {
-                    alert("Error posting internship");
+                    showToast('Network error posting internship.', 'error');
+                } finally {
+                    setIsPosting(false);
                 }
             };
 
             const handleDeleteInternship = async (e, id) => {
                 e.stopPropagation();
-                if (!confirm("Are you sure you want to archive this internship?")) return;
+                if (!confirm('Are you sure you want to archive this internship?')) return;
                 try {
                     const res = await fetch(`/api/internships/${id}`, {
                         method: 'DELETE',
                         headers: { ...getAuthHeaders() }
                     });
                     if (res.ok) {
-                        alert("Internship archived successfully");
-                        fetchInternships();
+                        showToast('Internship archived.');
                         if (selectedInternship === id) setSelectedInternship(null);
+                        fetchInternships();
                     } else {
-                        alert("Failed to archive internship");
+                        showToast('Failed to archive internship.', 'error');
                     }
                 } catch (err) {
-                    console.error(err);
+                    showToast('Error archiving internship.', 'error');
                 }
             };
 
@@ -244,33 +414,37 @@
                         })
                     });
                     if (res.ok) {
-                        alert("Internship updated successfully!");
+                        showToast('Internship updated!');
                         setEditingInternship(null);
                         fetchInternships();
                     } else {
                         const errData = await res.json();
-                        alert(errData.error || "Update failed");
+                        showToast(errData.details || errData.error || 'Update failed', 'error');
                     }
                 } catch (err) {
-                    console.error(err);
+                    showToast('Error updating internship.', 'error');
                 }
             };
 
             const handleUpdateStatus = async (appId, status) => {
                 try {
-                    await fetch(`/api/applications/${appId}/status`, {
+                    const res = await fetch(`/api/applications/${appId}/status`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({ status })
                     });
-                    fetchApplications(selectedInternship);
+                    if (res.ok) {
+                        showToast(`Status updated to "${status}"`);
+                        fetchApplications(selectedInternship);
+                    } else {
+                        showToast('Failed to update status.', 'error');
+                    }
                 } catch (e) {
-                    console.error(e);
+                    showToast('Network error updating status.', 'error');
                 }
             };
 
             const handleStartChat = (studentId, studentEmail) => {
-                // Check if student is already in list, if not add temporarily
                 if (!chatStudents.find(s => s.student_id === studentId)) {
                     setChatStudents([{ student_id: studentId, student_email: studentEmail }, ...chatStudents]);
                 }
@@ -281,9 +455,10 @@
 
             const handleSendMessage = async (e) => {
                 e.preventDefault();
-                if (!newMessage.trim()) return;
+                if (!newMessage.trim() || !activeChatStudent) return;
+                setIsSendingMsg(true);
                 try {
-                    await fetch('/api/messages', {
+                    const res = await fetch('/api/messages', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                         body: JSON.stringify({
@@ -293,10 +468,17 @@
                             content: newMessage
                         })
                     });
-                    setNewMessage('');
-                    fetchMessages(activeChatStudent.id);
+                    if (res.ok) {
+                        setNewMessage('');
+                        fetchMessages(activeChatStudent.id, true);
+                    } else {
+                        const errData = await res.json();
+                        showToast(errData.error || 'Failed to send message.', 'error');
+                    }
                 } catch (e) {
-                    console.error(e);
+                    showToast('Failed to send message.', 'error');
+                } finally {
+                    setIsSendingMsg(false);
                 }
             };
 
@@ -308,9 +490,10 @@
             };
 
             return (
-                <div ref={containerRef} className="min-h-screen pb-12">
-                    <NavBar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
-                    
+                <div className="min-h-screen pb-12">
+                    <Toast toast={toast} onClose={() => setToast(null)} />
+                    <NavBar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} recruiterEmail={recruiterEmail} />
+
                     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                         {activeTab === 'post' && (
                             <div className="max-w-2xl mx-auto bg-white p-8 rounded-xl custom-shadow">
@@ -318,242 +501,234 @@
                                 <form onSubmit={handlePost} className="space-y-6">
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700">Job Title</label>
-                                        <input type="text" value={title} onChange={e => setTitle(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. Frontend Developer Intern" />
+                                        <input type="text" value={title} onChange={e => setTitle(e.target.value)} required minLength={3} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5 focus:border-primary focus:ring-primary" placeholder="e.g. Frontend Developer Intern" />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-medium text-gray-700">Description</label>
-                                        <textarea value={description} onChange={e => setDescription(e.target.value)} required rows="4" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="Describe the role and requirements..."></textarea>
+                                        <label className="block text-sm font-medium text-gray-700">Description & Required Skills</label>
+                                        <textarea value={description} onChange={e => setDescription(e.target.value)} required minLength={10} rows="4" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5 focus:border-primary focus:ring-primary" placeholder="Describe the role, responsibilities, and skills (e.g. React, Python, SQL)..."></textarea>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700">Stipend</label>
-                                            <input type="text" value={stipend} onChange={e => setStipend(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. $1000/mo or Unpaid" />
+                                            <input type="text" value={stipend} onChange={e => setStipend(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5 focus:border-primary focus:ring-primary" placeholder="e.g. ₹15,000/mo or $1000/mo" />
                                         </div>
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700">Location</label>
-                                            <input type="text" value={location} onChange={e => setLocation(e.target.value)} required className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary" placeholder="e.g. New York, NY" />
+                                            <input type="text" value={location} onChange={e => setLocation(e.target.value)} required minLength={2} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5 focus:border-primary focus:ring-primary" placeholder="e.g. Bangalore or Remote" />
                                         </div>
                                     </div>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700">Work Type</label>
-                                        <select value={type} onChange={e => setType(e.target.value)} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2 focus:border-primary focus:ring-primary">
+                                        <select value={type} onChange={e => setType(e.target.value)} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5 focus:border-primary focus:ring-primary bg-white">
                                             <option>Remote</option>
                                             <option>Hybrid</option>
                                             <option>On-site</option>
                                         </select>
                                     </div>
-                                    <button type="submit" className="w-full bg-primary text-white font-medium py-2 rounded-lg hover:bg-teal-800 transition">Post Internship</button>
+                                    <button type="submit" disabled={isPosting} className="w-full bg-primary text-white font-semibold py-2.5 rounded-lg hover:bg-teal-800 transition disabled:opacity-50">
+                                        {isPosting ? 'Posting...' : 'Post Internship'}
+                                    </button>
                                 </form>
                             </div>
                         )}
 
+                        {activeTab === 'company' && (
+                            <div className="max-w-2xl mx-auto bg-white p-8 rounded-xl custom-shadow">
+                                <h2 className="text-2xl font-bold mb-2 text-gray-900">Company Profile</h2>
+                                <p className="text-sm text-gray-500 mb-6">Students see this company name and info on your internship listings.</p>
+                                {isLoadingCompany ? (
+                                    <div className="py-12 flex flex-col items-center justify-center text-gray-400">
+                                        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-2"></div>
+                                        <span className="text-sm">Loading company profile...</span>
+                                    </div>
+                                ) : (
+                                <form onSubmit={handleSaveCompany} className="space-y-5">
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Company Name *</label>
+                                        <input type="text" required minLength={2} value={companyForm.name} onChange={e => setCompanyForm({ ...companyForm, name: e.target.value })} placeholder="e.g. Acme Tech Pvt Ltd" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5" />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700">Industry</label>
+                                            <input type="text" value={companyForm.industry} onChange={e => setCompanyForm({ ...companyForm, industry: e.target.value })} placeholder="e.g. Software / FinTech" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700">Headquarters Location</label>
+                                            <input type="text" value={companyForm.location} onChange={e => setCompanyForm({ ...companyForm, location: e.target.value })} placeholder="e.g. Mumbai, India" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">Website URL</label>
+                                        <input type="url" value={companyForm.website} onChange={e => setCompanyForm({ ...companyForm, website: e.target.value })} placeholder="https://example.com" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700">About the Company</label>
+                                        <textarea rows="4" value={companyForm.description} onChange={e => setCompanyForm({ ...companyForm, description: e.target.value })} placeholder="What does your company build?" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm border p-2.5"></textarea>
+                                    </div>
+                                    <button type="submit" disabled={isSavingCompany} className="w-full bg-primary text-white font-semibold py-2.5 rounded-lg hover:bg-teal-800 transition disabled:opacity-50">
+                                        {isSavingCompany ? 'Saving...' : 'Save Company Profile'}
+                                    </button>
+                                </form>
+                                )}
+                            </div>
+                        )}
+
                         {activeTab === 'listings' && (
-                            <div className="flex flex-col lg:flex-row gap-8">
-                                <div className="lg:w-1/3">
-                                    <h2 className="text-xl font-bold mb-4">My Internships</h2>
-                                    <div className="space-y-4">
-                                        {internships.map(internship => (
-                                            <div key={internship.id} onClick={() => fetchApplications(internship.id)} className={`p-4 rounded-xl border cursor-pointer transition ${selectedInternship === internship.id ? 'border-primary bg-teal-50' : 'border-gray-200 bg-white hover:border-primary'}`}>
-                                                <div className="flex justify-between items-start">
-                                                    <div>
-                                                        <h3 className="font-bold text-gray-900">{internship.title}</h3>
-                                                        <p className="text-sm text-gray-500 mt-1">{internship.location} • {internship.type}</p>
-                                                        <p className="text-sm text-primary font-medium mt-2">{internship.stipend}</p>
-                                                    </div>
-                                                    <div className="flex gap-1.5" onClick={e => e.stopPropagation()}>
-                                                        <button 
-                                                            onClick={(e) => { e.stopPropagation(); setEditingInternship({ ...internship }); }} 
-                                                            className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded font-medium transition"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button 
-                                                            onClick={(e) => handleDeleteInternship(e, internship.id)} 
-                                                            className="text-xs bg-red-50 hover:bg-red-100 text-red-600 px-2 py-1 rounded font-medium transition"
-                                                        >
-                                                            Archive
-                                                        </button>
-                                                    </div>
-                                                </div>
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                    <div className="bg-white p-4 rounded-xl border border-gray-100 custom-shadow">
+                                        <p className="text-xs text-gray-500 font-medium">Total Listings</p>
+                                        <p className="text-2xl font-bold text-gray-900 mt-1">{internships.length}</p>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl border border-gray-100 custom-shadow">
+                                        <p className="text-xs text-gray-500 font-medium">Open Roles</p>
+                                        <p className="text-2xl font-bold text-primary mt-1">{internships.filter(i => !i.status || i.status === 'Open').length}</p>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl border border-gray-100 custom-shadow">
+                                        <p className="text-xs text-gray-500 font-medium">Applicants (Selected Role)</p>
+                                        <p className="text-2xl font-bold text-teal-600 mt-1">{applications.length}</p>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col lg:flex-row gap-8">
+                                    <div className="lg:w-1/3">
+                                        <h2 className="text-xl font-bold mb-4">My Internships</h2>
+                                        {isLoadingInternships ? (
+                                            <div className="py-10 flex flex-col items-center justify-center text-gray-400 bg-white rounded-xl border border-gray-100">
+                                                <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-2"></div>
+                                                <span className="text-sm">Loading your listings...</span>
                                             </div>
-                                        ))}
-                                        {internships.length === 0 && <p className="text-gray-500">You haven't posted any internships yet.</p>}
+                                        ) : (
+                                            <div className="space-y-4">
+                                                {internships.map(internship => (
+                                                    <div key={internship.id} onClick={() => fetchApplications(internship.id)} className={`p-4 rounded-xl border cursor-pointer transition ${selectedInternship === internship.id ? 'border-primary bg-teal-50' : 'border-gray-200 bg-white hover:border-primary'}`}>
+                                                        <div className="flex justify-between items-start gap-2">
+                                                            <div>
+                                                                <div className="flex items-center gap-2">
+                                                                    <h3 className="font-bold text-gray-900">{internship.title}</h3>
+                                                                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${internship.status === 'Closed' ? 'bg-red-100 text-red-700' : internship.status === 'Draft' ? 'bg-gray-200 text-gray-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                                                        {internship.status || 'Open'}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-sm text-gray-500 mt-1">{internship.location} • {internship.type}</p>
+                                                                <p className="text-sm text-primary font-medium mt-2">{internship.stipend}</p>
+                                                            </div>
+                                                            <div className="flex gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); setEditingInternship({ ...internship }); }}
+                                                                    className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded font-medium transition"
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                                <button
+                                                                    onClick={(e) => handleDeleteInternship(e, internship.id)}
+                                                                    className="text-xs bg-red-50 hover:bg-red-100 text-red-600 px-2 py-1 rounded font-medium transition"
+                                                                >
+                                                                    Archive
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                                {internships.length === 0 && (
+                                                    <div className="bg-white p-6 rounded-xl border border-gray-200 text-center space-y-2">
+                                                        <p className="text-gray-500 text-sm">You haven't posted any internships yet.</p>
+                                                        <button onClick={() => setActiveTab('post')} className="text-xs font-semibold text-primary hover:underline">+ Post your first internship</button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
 
-                                    {/* Edit Internship Modal */}
-                                    {editingInternship && (
-                                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-                                            <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4">
-                                                <div className="flex justify-between items-center border-b pb-3">
-                                                    <h3 className="font-bold text-lg text-gray-900">Edit Internship</h3>
-                                                    <button onClick={() => setEditingInternship(null)} className="text-gray-400 hover:text-gray-600 font-bold text-xl">&times;</button>
+                                    <div className="lg:w-2/3">
+                                        {selectedInternship ? (
+                                            <div className="bg-white rounded-xl custom-shadow p-6">
+                                                <div className="flex justify-between items-center mb-6">
+                                                    <h2 className="text-xl font-bold">Applications for Selected Role</h2>
+                                                    <button onClick={() => fetchApplications(selectedInternship)} className="text-sm text-primary hover:text-teal-800 font-medium transition">↻ Refresh</button>
                                                 </div>
-                                                <form onSubmit={handleSaveEdit} className="space-y-4">
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Title</label>
-                                                        <input 
-                                                            type="text" 
-                                                            value={editingInternship.title} 
-                                                            onChange={e => setEditingInternship({ ...editingInternship, title: e.target.value })} 
-                                                            required 
-                                                            className="w-full text-sm border p-2 rounded-lg"
-                                                        />
+                                                {isLoadingApps ? (
+                                                    <div className="py-10 flex flex-col items-center justify-center text-gray-400">
+                                                        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-2"></div>
+                                                        <span className="text-sm">Loading applicants...</span>
                                                     </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Stipend</label>
-                                                        <input 
-                                                            type="text" 
-                                                            value={editingInternship.stipend} 
-                                                            onChange={e => setEditingInternship({ ...editingInternship, stipend: e.target.value })} 
-                                                            required 
-                                                            className="w-full text-sm border p-2 rounded-lg"
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Location</label>
-                                                        <input 
-                                                            type="text" 
-                                                            value={editingInternship.location} 
-                                                            onChange={e => setEditingInternship({ ...editingInternship, location: e.target.value })} 
-                                                            required 
-                                                            className="w-full text-sm border p-2 rounded-lg"
-                                                        />
-                                                    </div>
-                                                    <div className="flex gap-4">
-                                                        <div className="flex-1">
-                                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Type</label>
-                                                            <select 
-                                                                value={editingInternship.type} 
-                                                                onChange={e => setEditingInternship({ ...editingInternship, type: e.target.value })} 
-                                                                className="w-full text-sm border p-2 rounded-lg"
-                                                            >
-                                                                <option>Remote</option>
-                                                                <option>Hybrid</option>
-                                                                <option>On-site</option>
-                                                            </select>
-                                                        </div>
-                                                        <div className="flex-1">
-                                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Status</label>
-                                                            <select 
-                                                                value={editingInternship.status || 'Open'} 
-                                                                onChange={e => setEditingInternship({ ...editingInternship, status: e.target.value })} 
-                                                                className="w-full text-sm border p-2 rounded-lg"
-                                                            >
-                                                                <option value="Open">Open</option>
-                                                                <option value="Closed">Closed</option>
-                                                                <option value="Draft">Draft</option>
-                                                            </select>
-                                                        </div>
-                                                    </div>
-                                                    <div>
-                                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Description</label>
-                                                        <textarea 
-                                                            rows="3" 
-                                                            value={editingInternship.description} 
-                                                            onChange={e => setEditingInternship({ ...editingInternship, description: e.target.value })} 
-                                                            required 
-                                                            className="w-full text-sm border p-2 rounded-lg"
-                                                        />
-                                                    </div>
-                                                    <div className="flex justify-end gap-2 pt-2 border-t">
-                                                        <button 
-                                                            type="button" 
-                                                            onClick={() => setEditingInternship(null)} 
-                                                            className="px-4 py-2 border rounded-lg text-sm text-gray-700 hover:bg-gray-50"
-                                                        >
-                                                            Cancel
-                                                        </button>
-                                                        <button 
-                                                            type="submit" 
-                                                            className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-teal-800"
-                                                        >
-                                                            Save Changes
-                                                        </button>
-                                                    </div>
-                                                </form>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="lg:w-2/3">
-                                    {selectedInternship ? (
-                                        <div className="bg-white rounded-xl custom-shadow p-6">
-                                            <div className="flex justify-between items-center mb-6">
-                                                <h2 className="text-xl font-bold">Applications for Selected Role</h2>
-                                                <button onClick={() => fetchApplications(selectedInternship)} className="text-sm text-primary hover:text-teal-800 font-medium transition">↻ Refresh</button>
-                                            </div>
-                                            {applications.length > 0 ? (
-                                                <div className="overflow-x-auto">
-                                                    <table className="w-full text-left border-collapse">
-                                                        <thead>
-                                                            <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
-                                                                <th className="py-3 px-4">Candidate</th>
-                                                                <th className="py-3 px-4">Status</th>
-                                                                <th className="py-3 px-4 text-right">Actions</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {applications.map(app => (
-                                                                <tr key={app.id} className="border-b border-gray-100">
-                                                                    <td className="py-4 px-4 font-medium">{app.student_email}</td>
-                                                                    <td className="py-4 px-4">
-                                                                        <select 
-                                                                            value={app.status} 
-                                                                            onChange={(e) => handleUpdateStatus(app.id, e.target.value)}
-                                                                            className="text-sm border-gray-300 rounded border p-1"
-                                                                        >
-                                                                            <option>Applied</option>
-                                                                            <option>Under Review</option>
-                                                                            <option>Interview Scheduled</option>
-                                                                            <option>Accepted</option>
-                                                                            <option>Rejected</option>
-                                                                        </select>
-                                                                    </td>
-                                                                    <td className="py-4 px-4 text-right">
-                                                                        <button onClick={() => handleStartChat(app.student_id, app.student_email)} className="text-primary hover:text-teal-800 text-sm font-medium mr-3">Message</button>
-                                                                    </td>
+                                                ) : applications.length > 0 ? (
+                                                    <div className="overflow-x-auto">
+                                                        <table className="w-full text-left border-collapse">
+                                                            <thead>
+                                                                <tr className="bg-gray-50 border-b border-gray-100 text-xs uppercase tracking-wider text-gray-500 font-semibold">
+                                                                    <th className="py-3 px-4">Candidate</th>
+                                                                    <th className="py-3 px-4">Status</th>
+                                                                    <th className="py-3 px-4 text-right">Actions</th>
                                                                 </tr>
-                                                            ))}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            ) : (
-                                                <p className="text-gray-500">No applications yet for this role.</p>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <div className="bg-white rounded-xl custom-shadow p-12 text-center text-gray-500">
-                                            <Icon name="users" size={48} className="mx-auto text-gray-300 mb-4" />
-                                            <p>Select an internship to view candidates</p>
-                                        </div>
-                                    )}
+                                                            </thead>
+                                                            <tbody>
+                                                                {applications.map(app => (
+                                                                    <tr key={app.id} className="border-b border-gray-100">
+                                                                        <td className="py-4 px-4">
+                                                                            <p className="font-medium text-gray-900">{app.student_email}</p>
+                                                                            {app.student_completeness && (
+                                                                                <p className="text-xs text-gray-400">Profile {app.student_completeness}% complete</p>
+                                                                            )}
+                                                                        </td>
+                                                                        <td className="py-4 px-4">
+                                                                            <select
+                                                                                value={app.status}
+                                                                                onChange={(e) => handleUpdateStatus(app.id, e.target.value)}
+                                                                                className="text-sm border-gray-300 rounded border p-1.5 bg-white"
+                                                                            >
+                                                                                <option>Applied</option>
+                                                                                <option>Under Review</option>
+                                                                                <option>Interview Scheduled</option>
+                                                                                <option>Accepted</option>
+                                                                                <option>Rejected</option>
+                                                                            </select>
+                                                                        </td>
+                                                                        <td className="py-4 px-4 text-right whitespace-nowrap space-x-3">
+                                                                            <button onClick={() => setViewingCandidate(app)} className="text-slate-600 hover:text-slate-900 text-sm font-medium">View Profile</button>
+                                                                            <button onClick={() => handleStartChat(app.student_id, app.student_email)} className="text-primary hover:text-teal-800 text-sm font-medium">Message</button>
+                                                                        </td>
+                                                                    </tr>
+                                                                ))}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-gray-500">No applications yet for this role.</p>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <div className="bg-white rounded-xl custom-shadow p-12 text-center text-gray-500">
+                                                <Icon name="users" size={48} className="mx-auto text-gray-300 mb-4" />
+                                                <p>Select an internship to view candidates</p>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         )}
 
                         {activeTab === 'messages' && (
-                            <div className="bg-white rounded-xl custom-shadow h-[600px] flex overflow-hidden border border-gray-200">
-                                {/* Chat Sidebar */}
-                                <div className="w-1/3 border-r border-gray-200 bg-gray-50 flex flex-col">
+                            <div className="bg-white rounded-xl custom-shadow h-[600px] flex flex-col md:flex-row overflow-hidden border border-gray-200">
+                                <div className="w-full md:w-1/3 border-b md:border-b-0 md:border-r border-gray-200 bg-gray-50 flex flex-col max-h-48 md:max-h-full">
                                     <div className="p-4 border-b border-gray-200 bg-white">
                                         <h3 className="font-bold text-gray-800">Candidates</h3>
                                     </div>
                                     <div className="overflow-y-auto flex-1">
                                         {chatStudents.map(student => (
-                                            <div 
-                                                key={student.student_id} 
+                                            <div
+                                                key={student.student_id}
                                                 onClick={() => { setActiveChatStudent({ id: student.student_id, email: student.student_email }); fetchMessages(student.student_id); }}
                                                 className={`p-4 border-b border-gray-100 cursor-pointer transition ${activeChatStudent?.id === student.student_id ? 'bg-teal-50 border-l-4 border-primary' : 'hover:bg-gray-100'}`}
                                             >
                                                 <p className="font-medium text-gray-900 truncate">{student.student_email}</p>
                                             </div>
                                         ))}
-                                        {chatStudents.length === 0 && <p className="p-4 text-gray-500 text-sm text-center mt-10">No messages yet. Go to My Listings to initiate a chat.</p>}
+                                        {chatStudents.length === 0 && <p className="p-4 text-gray-500 text-sm text-center mt-6">No messages yet. Go to My Listings to message an applicant.</p>}
                                     </div>
                                 </div>
-                                
-                                {/* Chat Area */}
-                                <div className="w-2/3 flex flex-col bg-white">
+
+                                <div className="flex-1 flex flex-col bg-white min-h-0">
                                     {activeChatStudent ? (
                                         <>
                                             <div className="p-4 border-b border-gray-200 bg-white flex items-center justify-between">
@@ -563,13 +738,23 @@
                                                     </div>
                                                     <h3 className="font-bold text-gray-800">{activeChatStudent.email}</h3>
                                                 </div>
-                                                <button onClick={() => fetchMessages(activeChatStudent.id)} className="text-sm text-primary hover:text-sky-700 font-medium transition">↻ Refresh</button>
+                                                <button onClick={() => fetchMessages(activeChatStudent.id)} className="text-sm text-primary hover:text-teal-800 font-medium transition">↻ Refresh</button>
                                             </div>
                                             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50">
-                                                {messages.map((msg, idx) => (
+                                                {isLoadingChat && messages.length === 0 ? (
+                                                    <div className="py-10 flex flex-col items-center justify-center text-gray-400">
+                                                        <div className="w-7 h-7 border-4 border-primary border-t-transparent rounded-full animate-spin mb-2"></div>
+                                                        <span className="text-sm">Loading messages...</span>
+                                                    </div>
+                                                ) : messages.map((msg, idx) => (
                                                     <div key={idx} className={`flex ${msg.sender_type === 'recruiter' ? 'justify-end' : 'justify-start'}`}>
                                                         <div className={`max-w-xs md:max-w-md p-3 rounded-xl ${msg.sender_type === 'recruiter' ? 'bg-primary text-white rounded-br-none' : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none'}`}>
-                                                            {msg.content}
+                                                            <p className="text-sm">{msg.content}</p>
+                                                            {msg.timestamp && (
+                                                                <p className={`text-[10px] mt-1 ${msg.sender_type === 'recruiter' ? 'text-white/75' : 'text-gray-400'}`}>
+                                                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                                </p>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 ))}
@@ -577,21 +762,21 @@
                                             </div>
                                             <div className="p-4 border-t border-gray-200 bg-white">
                                                 <form onSubmit={handleSendMessage} className="flex gap-2">
-                                                    <input 
-                                                        type="text" 
-                                                        value={newMessage} 
-                                                        onChange={(e) => setNewMessage(e.target.value)} 
+                                                    <input
+                                                        type="text"
+                                                        value={newMessage}
+                                                        onChange={(e) => setNewMessage(e.target.value)}
                                                         className="flex-1 border border-gray-300 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                                                         placeholder="Type your message..."
                                                     />
-                                                    <button type="submit" className="bg-primary text-white rounded-full p-2 w-10 h-10 flex items-center justify-center hover:bg-teal-800 transition">
+                                                    <button type="submit" disabled={isSendingMsg} className="bg-primary text-white rounded-full p-2 w-10 h-10 flex items-center justify-center hover:bg-teal-800 transition disabled:opacity-50">
                                                         <Icon name="send" size={18} />
                                                     </button>
                                                 </form>
                                             </div>
                                         </>
                                     ) : (
-                                        <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
+                                        <div className="flex-1 flex flex-col items-center justify-center text-gray-400 p-8 text-center">
                                             <Icon name="message-square" size={48} className="mb-4 text-gray-300" />
                                             <p>Select a candidate to start chatting</p>
                                         </div>
@@ -600,6 +785,111 @@
                             </div>
                         )}
                     </main>
+
+                    {/* Edit Internship Modal */}
+                    {editingInternship && (
+                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setEditingInternship(null)}>
+                            <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4" onClick={e => e.stopPropagation()}>
+                                <div className="flex justify-between items-center border-b pb-3">
+                                    <h3 className="font-bold text-lg text-gray-900">Edit Internship</h3>
+                                    <button onClick={() => setEditingInternship(null)} className="text-gray-400 hover:text-gray-600 font-bold text-xl">&times;</button>
+                                </div>
+                                <form onSubmit={handleSaveEdit} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Title</label>
+                                        <input type="text" value={editingInternship.title} onChange={e => setEditingInternship({ ...editingInternship, title: e.target.value })} required className="w-full text-sm border p-2 rounded-lg" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Stipend</label>
+                                        <input type="text" value={editingInternship.stipend} onChange={e => setEditingInternship({ ...editingInternship, stipend: e.target.value })} required className="w-full text-sm border p-2 rounded-lg" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Location</label>
+                                        <input type="text" value={editingInternship.location} onChange={e => setEditingInternship({ ...editingInternship, location: e.target.value })} required className="w-full text-sm border p-2 rounded-lg" />
+                                    </div>
+                                    <div className="flex gap-4">
+                                        <div className="flex-1">
+                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Type</label>
+                                            <select value={editingInternship.type} onChange={e => setEditingInternship({ ...editingInternship, type: e.target.value })} className="w-full text-sm border p-2 rounded-lg bg-white">
+                                                <option>Remote</option>
+                                                <option>Hybrid</option>
+                                                <option>On-site</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex-1">
+                                            <label className="block text-xs font-semibold text-gray-700 mb-1">Status</label>
+                                            <select value={editingInternship.status || 'Open'} onChange={e => setEditingInternship({ ...editingInternship, status: e.target.value })} className="w-full text-sm border p-2 rounded-lg bg-white">
+                                                <option value="Open">Open</option>
+                                                <option value="Closed">Closed</option>
+                                                <option value="Draft">Draft</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-700 mb-1">Description</label>
+                                        <textarea rows="3" value={editingInternship.description} onChange={e => setEditingInternship({ ...editingInternship, description: e.target.value })} required className="w-full text-sm border p-2 rounded-lg" />
+                                    </div>
+                                    <div className="flex justify-end gap-2 pt-2 border-t">
+                                        <button type="button" onClick={() => setEditingInternship(null)} className="px-4 py-2 border rounded-lg text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+                                        <button type="submit" className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-teal-800">Save Changes</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Candidate Profile Viewer Modal */}
+                    {viewingCandidate && (
+                        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setViewingCandidate(null)}>
+                            <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4" onClick={e => e.stopPropagation()}>
+                                <div className="flex justify-between items-center border-b pb-3">
+                                    <div>
+                                        <h3 className="font-bold text-lg text-gray-900">Candidate Profile</h3>
+                                        <p className="text-xs text-gray-500">{viewingCandidate.student_email}</p>
+                                    </div>
+                                    <button onClick={() => setViewingCandidate(null)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+                                </div>
+                                <div className="space-y-3">
+                                    <div>
+                                        <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Skills</p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {parseJsonArray(viewingCandidate.student_skills).length > 0
+                                                ? parseJsonArray(viewingCandidate.student_skills).map((s, i) => (
+                                                    <span key={i} className="px-2.5 py-0.5 bg-teal-50 text-primary border border-teal-100 rounded-full text-xs font-medium">{s}</span>
+                                                ))
+                                                : <span className="text-xs text-gray-400">No skills listed yet.</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    {viewingCandidate.student_bio && (
+                                        <div>
+                                            <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Bio</p>
+                                            <p className="text-sm text-gray-700">{viewingCandidate.student_bio}</p>
+                                        </div>
+                                    )}
+                                    <div>
+                                        <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Experience</p>
+                                        <p className="text-sm text-gray-700 whitespace-pre-line">{viewingCandidate.student_experience || 'No experience summary provided.'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-semibold text-gray-500 uppercase mb-1">Interests</p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {parseJsonArray(viewingCandidate.student_interests).length > 0
+                                                ? parseJsonArray(viewingCandidate.student_interests).map((it, i) => (
+                                                    <span key={i} className="px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full text-xs">{it}</span>
+                                                ))
+                                                : <span className="text-xs text-gray-400">None specified.</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex justify-end gap-2 pt-3 border-t">
+                                    <button onClick={() => setViewingCandidate(null)} className="px-4 py-2 border rounded-lg text-sm">Close</button>
+                                    <button onClick={() => { const c = viewingCandidate; setViewingCandidate(null); handleStartChat(c.student_id, c.student_email); }} className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium">Message Candidate</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             );
         };
@@ -608,4 +898,5 @@
         root.render(<App />);
     </script>
 </body>
+
 </html>

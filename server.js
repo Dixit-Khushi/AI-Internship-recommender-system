@@ -26,7 +26,8 @@ const {
     applicationStatusSchema,
     messageSchema,
     companyCreateSchema,
-    companyUpdateSchema
+    companyUpdateSchema,
+    studentProfileUpdateSchema
 } = require('./middleware/validation');
 const { rankByVectorSimilarity, rankByEmbeddingSimilarity } = require('./services/vector_matching');
 const { generateAndStore, getEmbedding } = require('./services/embedding_service');
@@ -88,6 +89,34 @@ const withTimeout = (promise, ms = 4500) => {
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
 };
+
+/** Heuristic resume parser fallback when external AI is unavailable or times out */
+const extractResumeHeuristic = (resumeText) => {
+    const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const COMMON_SKILLS = [
+        'JavaScript', 'TypeScript', 'Python', 'React', 'Node.js', 'Express', 'Next.js',
+        'SQL', 'PostgreSQL', 'MongoDB', 'HTML', 'CSS', 'Tailwind', 'Java', 'Git',
+        'C++', 'C#', 'Docker', 'AWS', 'Figma', 'Data Analysis', 'Machine Learning',
+        'Deep Learning', 'Excel', 'Marketing', 'SEO', 'Content Writing', 'Finance',
+        'Accounting', 'Communication', 'Leadership', 'UI/UX', 'Law', 'Legal Research'
+    ];
+    const skills = COMMON_SKILLS.filter(s => new RegExp(`\\b${escapeRegex(s)}\\b`, 'i').test(resumeText));
+    return {
+        skills,
+        experience: resumeText.replace(/\s+/g, ' ').trim().slice(0, 350),
+        interests: [],
+        hobbies: []
+    };
+};
+
+/** Shared SQL expression to resolve an internship's display company name */
+const COMPANY_NAME_EXPR = `COALESCE(NULLIF(internships.company_name, ''), (SELECT name FROM companies WHERE recruiter_id = internships.recruiter_id ORDER BY created_at DESC LIMIT 1), recruiters.email, 'Partner Company')`;
+const COMPANY_META_EXPRS = `
+    ${COMPANY_NAME_EXPR} as company,
+    (SELECT industry FROM companies WHERE recruiter_id = internships.recruiter_id ORDER BY created_at DESC LIMIT 1) as company_industry,
+    (SELECT website FROM companies WHERE recruiter_id = internships.recruiter_id ORDER BY created_at DESC LIMIT 1) as company_website,
+    (SELECT description FROM companies WHERE recruiter_id = internships.recruiter_id ORDER BY created_at DESC LIMIT 1) as company_description
+`;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // App & AI initialisation
@@ -260,8 +289,8 @@ app.post('/api/recruiter_login', authLimiter, validate(authSchema), (req, res) =
 app.post('/api/companies', authenticateToken, requireRole('recruiter'), validate(companyCreateSchema), (req, res) => {
     const { name, description, website, location, industry } = req.body;
     db.run(
-        `INSERT INTO companies (recruiter_id, name, description, website, location) VALUES (?, ?, ?, ?, ?)`,
-        [req.user.id, name, description ?? null, website ?? null, location ?? null],
+        `INSERT INTO companies (recruiter_id, name, description, website, location, industry) VALUES (?, ?, ?, ?, ?, ?)`,
+        [req.user.id, name, description ?? null, website ?? null, location ?? null, industry ?? null],
         function (err) {
             if (err) return res.status(500).json({ error: err.message });
             res.status(201).json({ message: 'Company profile created', id: this.lastID });
@@ -300,12 +329,13 @@ app.put('/api/companies/:id', authenticateToken, requireRole('recruiter'), valid
         }
         const { name, description, website, location, industry } = req.body;
         db.run(
-            `UPDATE companies SET name = ?, description = ?, website = ?, location = ? WHERE id = ?`,
+            `UPDATE companies SET name = ?, description = ?, website = ?, location = ?, industry = ? WHERE id = ?`,
             [
                 name ?? existing.name,
                 description ?? existing.description,
                 website ?? existing.website,
                 location ?? existing.location,
+                industry ?? existing.industry,
                 companyId
             ],
             function (err) {
@@ -325,20 +355,23 @@ app.post('/api/internships', authenticateToken, requireRole('recruiter'), valida
     const { title, description, stipend, location, type } = req.body;
     const recruiterId = req.user.id;
 
-    db.run(
-        `INSERT INTO internships (recruiter_id, title, description, stipend, location, type, status)
-         VALUES (?, ?, ?, ?, ?, ?, 'Open')`,
-        [recruiterId, title, description, stipend, location, type],
-        function (err) {
-            if (err) return res.status(500).json({ error: err.message });
-            const internshipId = this.lastID;
+    db.get(`SELECT name FROM companies WHERE recruiter_id = ? ORDER BY created_at DESC LIMIT 1`, [recruiterId], (_cErr, companyRow) => {
+        const companyName = companyRow ? companyRow.name : null;
+        db.run(
+            `INSERT INTO internships (recruiter_id, title, description, stipend, location, type, status, company_name)
+             VALUES (?, ?, ?, ?, ?, ?, 'Open', ?)`,
+            [recruiterId, title, description, stipend, location, type, companyName],
+            function (err) {
+                if (err) return res.status(500).json({ error: err.message });
+                const internshipId = this.lastID;
 
-            // Phase 4 prep: generate embedding for semantic matching (non-blocking)
-            generateAndStore('internship', internshipId, `${title} ${description} ${type} ${location}`);
+                // Phase 4 prep: generate embedding for semantic matching (non-blocking)
+                generateAndStore('internship', internshipId, `${title} ${description} ${type} ${location}`);
 
-            res.status(201).json({ message: 'Internship created', id: internshipId });
-        }
-    );
+                res.status(201).json({ message: 'Internship created', id: internshipId });
+            }
+        );
+    });
 });
 
 // ── List internships with pagination & filters (public) ──────────────────────
@@ -346,7 +379,7 @@ app.get('/api/internships', (req, res) => {
     const { page, limit, search, location, type } = req.query;
 
     let query = `
-        SELECT internships.*, recruiters.email as company
+        SELECT internships.*, ${COMPANY_META_EXPRS}
         FROM internships
         LEFT JOIN recruiters ON internships.recruiter_id = recruiters.id
         WHERE (internships.status IS NULL OR internships.status != 'Archived')
@@ -354,9 +387,9 @@ app.get('/api/internships', (req, res) => {
     const params = [];
 
     if (search) {
-        query += ` AND (internships.title LIKE ? OR internships.description LIKE ? OR recruiters.email LIKE ?)`;
+        query += ` AND (internships.title LIKE ? OR internships.description LIKE ? OR internships.company_name LIKE ? OR recruiters.email LIKE ? OR EXISTS (SELECT 1 FROM companies c WHERE c.recruiter_id = internships.recruiter_id AND c.name LIKE ?))`;
         const pat = `%${search}%`;
-        params.push(pat, pat, pat);
+        params.push(pat, pat, pat, pat, pat);
     }
     if (location) {
         query += ` AND internships.location LIKE ?`;
@@ -487,10 +520,11 @@ app.post('/api/applications', authenticateToken, requireRole('student'), validat
 // ── Get applications for a student ────────────────────────────────────────────
 app.get('/api/applications/student/:id', authenticateToken, requireSelfOrRole('id', 'recruiter'), (req, res) => {
     db.all(`
-        SELECT applications.*, internships.title as role, internships.location, internships.type, recruiters.email as company
+        SELECT applications.*, internships.title as role, internships.location, internships.type,
+               ${COMPANY_NAME_EXPR} as company
         FROM applications
         JOIN internships ON applications.internship_id = internships.id
-        JOIN recruiters  ON internships.recruiter_id   = recruiters.id
+        LEFT JOIN recruiters ON internships.recruiter_id = recruiters.id
         WHERE applications.student_id = ?
         ORDER BY applications.applied_at DESC
     `, [req.params.id], (err, rows) => {
@@ -502,9 +536,15 @@ app.get('/api/applications/student/:id', authenticateToken, requireSelfOrRole('i
 // ── Get applicants for an internship (recruiter only) ────────────────────────
 app.get('/api/applications/internship/:id', authenticateToken, requireRole('recruiter'), (req, res) => {
     db.all(`
-        SELECT applications.*, users.email as student_email
+        SELECT applications.*, users.email as student_email,
+               student_profiles.skills as student_skills,
+               student_profiles.experience as student_experience,
+               student_profiles.interests as student_interests,
+               student_profiles.bio as student_bio,
+               student_profiles.completeness_score as student_completeness
         FROM applications
         JOIN users ON applications.student_id = users.id
+        LEFT JOIN student_profiles ON applications.student_id = student_profiles.student_id
         WHERE applications.internship_id = ?
         ORDER BY applications.applied_at DESC
     `, [req.params.id], (err, rows) => {
@@ -553,23 +593,18 @@ app.get('/api/applications/:id/history', authenticateToken, (req, res) => {
 
 app.post('/api/messages', authenticateToken, validate(messageSchema), (req, res) => {
     const { recruiter_id, student_id, sender_type, content } = req.body;
+    if (sender_type === 'student' && (req.user.role !== 'student' || req.user.id !== Number(student_id))) {
+        return res.status(403).json({ error: 'Forbidden: Cannot send messages on behalf of another student.' });
+    }
+    if (sender_type === 'recruiter' && (req.user.role !== 'recruiter' || req.user.id !== Number(recruiter_id))) {
+        return res.status(403).json({ error: 'Forbidden: Cannot send messages on behalf of another recruiter.' });
+    }
     db.run(
         `INSERT INTO messages (recruiter_id, student_id, sender_type, content) VALUES (?, ?, ?, ?)`,
         [recruiter_id, student_id, sender_type, content],
         function (err) {
             if (err) return res.status(500).json({ error: err.message });
             res.status(201).json({ message: 'Message sent', id: this.lastID });
-        }
-    );
-});
-
-app.get('/api/messages/:recruiter_id/:student_id', authenticateToken, (req, res) => {
-    db.all(
-        `SELECT * FROM messages WHERE recruiter_id = ? AND student_id = ? ORDER BY timestamp ASC`,
-        [req.params.recruiter_id, req.params.student_id],
-        (err, rows) => {
-            if (err) return res.status(500).json({ error: err.message });
-            res.json(rows);
         }
     );
 });
@@ -588,8 +623,8 @@ app.get('/api/messages/recruiter/:id', authenticateToken, (req, res) => {
 
 app.get('/api/messages/student/:id', authenticateToken, (req, res) => {
     db.all(
-        `SELECT DISTINCT recruiter_id, recruiters.email as recruiter_email
-         FROM messages JOIN recruiters ON messages.recruiter_id = recruiters.id WHERE student_id = ?`,
+        `SELECT DISTINCT recruiter_id, users.email as recruiter_email
+         FROM messages JOIN users ON messages.recruiter_id = users.id WHERE student_id = ?`,
         [req.params.id],
         (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -598,8 +633,19 @@ app.get('/api/messages/student/:id', authenticateToken, (req, res) => {
     );
 });
 
+app.get('/api/messages/:recruiter_id/:student_id', authenticateToken, (req, res) => {
+    db.all(
+        `SELECT * FROM messages WHERE recruiter_id = ? AND student_id = ? ORDER BY timestamp ASC`,
+        [req.params.recruiter_id, req.params.student_id],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows);
+        }
+    );
+});
+
 // =============================================================================
-// PROFILE STATUS  (secured — own profile or recruiter)
+// PROFILE STATUS & MANUAL UPDATE  (secured — own profile or recruiter)
 // =============================================================================
 
 app.get('/api/students/:id/profile-status', authenticateToken, requireSelfOrRole('id', 'recruiter'), (req, res) => {
@@ -614,6 +660,66 @@ app.get('/api/students/:id/profile-status', authenticateToken, requireSelfOrRole
             has_skills: Boolean(profile && profile.skills && profile.skills !== '[]'),
             profile: profile || null
         });
+    });
+});
+
+app.put('/api/students/:id/profile', authenticateToken, requireSelfOrRole('id'), validate(studentProfileUpdateSchema), (req, res) => {
+    const studentId = Number(req.params.id);
+    db.get('SELECT * FROM student_profiles WHERE student_id = ?', [studentId], (err, existing) => {
+        if (err) return res.status(500).json({ error: err.message });
+
+        const parseArr = (val) => {
+            try {
+                const parsed = typeof val === 'string' ? JSON.parse(val) : val;
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) { return []; }
+        };
+
+        const skills = req.body.skills ?? (existing ? parseArr(existing.skills) : []);
+        const experience = req.body.experience ?? (existing ? existing.experience || '' : '');
+        const interests = req.body.interests ?? (existing ? parseArr(existing.interests) : []);
+        const hobbies = req.body.hobbies ?? (existing ? parseArr(existing.hobbies) : []);
+        const bio = req.body.bio ?? (existing ? existing.bio || '' : '');
+        const resumeText = existing ? (existing.resume_text || '') : '';
+
+        const completenessScore = calculateProfileCompleteness({
+            skills, experience, interests, resume_text: resumeText
+        });
+
+        db.run(
+            `INSERT INTO student_profiles (student_id, skills, experience, interests, hobbies, bio, resume_text, completeness_score, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(student_id) DO UPDATE SET
+               skills             = excluded.skills,
+               experience         = excluded.experience,
+               interests          = excluded.interests,
+               hobbies            = excluded.hobbies,
+               bio                = excluded.bio,
+               completeness_score = excluded.completeness_score,
+               updated_at         = CURRENT_TIMESTAMP`,
+            [
+                studentId,
+                JSON.stringify(skills),
+                experience,
+                JSON.stringify(interests),
+                JSON.stringify(hobbies),
+                bio,
+                resumeText,
+                completenessScore
+            ],
+            function (saveErr) {
+                if (saveErr) return res.status(500).json({ error: 'Database error saving profile' });
+
+                const embeddingText = [...skills, experience, ...interests, bio].join(' ');
+                generateAndStore('student', studentId, embeddingText);
+
+                res.json({
+                    message: 'Profile updated successfully',
+                    completeness_score: completenessScore,
+                    profile: { skills, experience, interests, hobbies, bio, has_resume: Boolean(resumeText) }
+                });
+            }
+        );
     });
 });
 
@@ -664,11 +770,10 @@ ${resumeText.slice(0, 8000)}
                 parsedData = JSON.parse(response.text);
             } catch (aiErr) {
                 console.warn('AI extraction timed out or failed, using heuristic fallback:', aiErr.message);
-                const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const COMMON_SKILLS = ['JavaScript', 'Python', 'React', 'Node.js', 'SQL', 'HTML', 'CSS', 'Java', 'Git', 'C++', 'Data Analysis', 'Machine Learning'];
-                parsedData.skills = COMMON_SKILLS.filter(s => new RegExp(`\\b${escapeRegex(s)}\\b`, 'i').test(resumeText));
-                parsedData.experience = resumeText.slice(0, 300);
+                parsedData = extractResumeHeuristic(resumeText);
             }
+        } else {
+            parsedData = extractResumeHeuristic(resumeText);
         }
 
         const completenessScore = calculateProfileCompleteness({ ...parsedData, resume_text: resumeText });
@@ -706,7 +811,7 @@ ${resumeText.slice(0, 8000)}
                 generateAndStore('student', studentId, embeddingText);
 
                 // ── Immediate matching: rank open internships against the just-extracted profile ──
-                db.all(`SELECT internships.*, recruiters.email as company FROM internships LEFT JOIN recruiters ON internships.recruiter_id = recruiters.id WHERE (internships.status IS NULL OR internships.status = 'Open')`, (matchErr, openInternships) => {
+                db.all(`SELECT internships.*, ${COMPANY_META_EXPRS} FROM internships LEFT JOIN recruiters ON internships.recruiter_id = recruiters.id WHERE (internships.status IS NULL OR internships.status = 'Open')`, (matchErr, openInternships) => {
                     if (matchErr || !openInternships || openInternships.length === 0) {
                         return res.json({ message: 'Profile extracted and saved', profile: parsedData, completeness_score: completenessScore, matched_internships: [] });
                     }
@@ -749,12 +854,12 @@ app.get('/api/recommendations/:student_id', authenticateToken, aiLimiter, (req, 
     db.get('SELECT * FROM student_profiles WHERE student_id = ?', [studentId], (err, profile) => {
         if (err || !profile) return res.status(404).json({ error: 'Profile not found. Please upload a resume first.' });
 
-        db.all(`SELECT * FROM internships WHERE status IS NULL OR status = 'Open'`, async (err, internships) => {
+        db.all(`SELECT internships.*, ${COMPANY_META_EXPRS} FROM internships LEFT JOIN recruiters ON internships.recruiter_id = recruiters.id WHERE (internships.status IS NULL OR internships.status = 'Open')`, async (err, internships) => {
             if (err) return res.status(500).json({ error: 'Database error fetching internships' });
             if (!internships.length) return res.json([]);
 
             try {
-                // ── Strategy A: try dense-embedding matching if student has embeddings ──
+                // ── Strategy A: try dense-embedding matching if student & internships have embeddings ──
                 getEmbedding('student', studentId, async (_, studentEmbedding) => {
                     let ranked;
 
@@ -771,9 +876,11 @@ app.get('/api/recommendations/:student_id', authenticateToken, aiLimiter, (req, 
                                 })
                             )
                         );
-                        ranked = rankByEmbeddingSimilarity(studentEmbedding, internships, embeddingMap);
+                        ranked = embeddingMap.size > 0
+                            ? rankByEmbeddingSimilarity(studentEmbedding, internships, embeddingMap)
+                            : rankByVectorSimilarity(profile, internships);
                     } else {
-                        // ── Strategy B: TF-IDF cosine similarity (no Gemini required) ──
+                        // ── Strategy B: TF-IDF cosine similarity (no external AI required) ──
                         ranked = rankByVectorSimilarity(profile, internships);
                     }
 

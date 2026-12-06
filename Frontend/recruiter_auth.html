@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d9488' stroke-width='2'><path d='M13 10V3L4 14h7v7l9-11h-7z'/></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <title>InternAI - Recruiter Authentication</title>
 </head>
@@ -15,6 +17,7 @@
 
         <form id="auth-form" class="space-y-6">
             <div id="error-message" class="hidden bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-200"></div>
+            <div id="success-message" class="hidden bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200"></div>
             <!-- Email -->
             <div>
                 <label class="block text-sm font-semibold text-gray-700 mb-2">Work Email Address</label>
@@ -28,14 +31,14 @@
             </div>
 
             <!-- Submit Button -->
-            <button type="button" id="action-btn" class="w-full bg-teal-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-teal-700 transition shadow-sm">
+            <button type="submit" id="action-btn" class="w-full bg-teal-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-teal-700 transition shadow-sm">
                 Sign In
             </button>
         </form>
 
         <!-- Toggle Sign up -->
         <div class="mt-8 text-center text-sm text-gray-600 border-t pt-6">
-            Don't have an account yet? 
+            <span id="toggle-text">Don't have an account yet?</span>
             <a href="#" id="signup-link" class="text-teal-600 font-bold hover:underline transition">Sign Up</a>
         </div>
         
@@ -46,47 +49,40 @@
             </a>
         </div>
     </div>
-    <div id="success-message" class="hidden bg-green-50 text-green-600 text-sm p-3 rounded-lg border border-green-200 mt-4 mb-4 text-center"></div>
     <script>
         let isSignUpMode = false;
 
         const authTitle = document.querySelector('h2');
         const authSubtitle = document.querySelector('p.text-gray-600');
         const actionBtn = document.getElementById('action-btn');
+        const toggleText = document.getElementById('toggle-text');
         const toggleLink = document.getElementById('signup-link');
         const errorMsg = document.getElementById('error-message');
         const successMsg = document.getElementById('success-message');
         const authForm = document.getElementById('auth-form');
-        
-        // Add success message container
-        authForm.insertBefore(successMsg, authForm.firstChild);
 
         toggleLink.addEventListener('click', (e) => {
             e.preventDefault();
             isSignUpMode = !isSignUpMode;
             
-            // clear messages
             errorMsg.classList.add('hidden');
             successMsg.classList.add('hidden');
             document.getElementById('email').value = '';
             document.getElementById('password').value = '';
 
-            const toggleContainer = toggleLink.parentNode;
-
             if (isSignUpMode) {
                 authTitle.innerText = 'Recruiter Registration';
                 authSubtitle.innerText = 'Create an account to find top talent for your company.';
                 actionBtn.innerText = 'Sign Up';
-                toggleContainer.innerHTML = `Already have an account? <a href="#" id="signup-link" class="text-teal-600 font-bold hover:underline transition">Sign In</a>`;
+                toggleText.innerText = 'Already have an account?';
+                toggleLink.innerText = 'Sign In';
             } else {
                 authTitle.innerText = 'Recruiter Login';
                 authSubtitle.innerText = 'Sign in to find top talent for your company.';
                 actionBtn.innerText = 'Sign In';
-                toggleContainer.innerHTML = `Don't have an account yet? <a href="#" id="signup-link" class="text-teal-600 font-bold hover:underline transition">Sign Up</a>`;
+                toggleText.innerText = "Don't have an account yet?";
+                toggleLink.innerText = 'Sign Up';
             }
-            
-            // Re-attach listener since we replaced innerHTML
-            document.getElementById('signup-link').addEventListener('click', arguments.callee);
         });
 
         function validateInput(email, password) {
@@ -100,15 +96,17 @@
             }
 
             if (isSignUpMode) {
-                const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).+$/;
-                if (!passwordRegex.test(password)) {
-                    return 'Password must have at least 1 capital letter, 1 number, and 1 special character.';
+                if (password.length < 8) {
+                    return 'Password must be at least 8 characters long.';
+                }
+                if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+                    return 'Password must include at least 1 uppercase letter, 1 lowercase letter, and 1 number.';
                 }
             }
             return null;
         }
 
-        actionBtn.addEventListener('click', async function(e) {
+        authForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             
             const email = document.getElementById('email').value.trim();
@@ -125,6 +123,9 @@
             }
 
             const endpoint = isSignUpMode ? '/api/recruiter_register' : '/api/recruiter_login';
+            const originalLabel = actionBtn.innerText;
+            actionBtn.disabled = true;
+            actionBtn.innerText = isSignUpMode ? 'Creating account...' : 'Signing in...';
             
             try {
                 const response = await fetch(endpoint, {
@@ -136,31 +137,32 @@
                 const data = await response.json();
 
                 if (!response.ok) {
-                    throw new Error(data.error || 'Something went wrong');
+                    throw new Error(data.details || data.error || 'Something went wrong');
                 }
 
                 if (isSignUpMode) {
-                    successMsg.innerText = 'Registration successful! You can now sign in.';
+                    successMsg.innerText = 'Registration successful! Switching to sign in...';
                     successMsg.classList.remove('hidden');
-                    // Automatically switch to sign-in mode
                     setTimeout(() => {
-                        document.getElementById('signup-link').click();
-                        document.getElementById('email').value = email; // keep email filled
-                    }, 1500);
+                        toggleLink.click();
+                        document.getElementById('email').value = email;
+                    }, 1200);
                 } else {
                     localStorage.setItem('recruiterId', data.recruiterId);
                     localStorage.setItem('recruiterEmail', data.email);
                     if (data.token) localStorage.setItem('authToken', data.token);
                     successMsg.innerText = 'Login successful! Redirecting...';
                     successMsg.classList.remove('hidden');
-                    // Simulate redirect
                     setTimeout(() => {
                         window.location.href = 'recruiter_dashboard.html';
-                    }, 1000);
+                    }, 600);
                 }
             } catch (err) {
                 errorMsg.innerText = err.message;
                 errorMsg.classList.remove('hidden');
+            } finally {
+                actionBtn.disabled = false;
+                actionBtn.innerText = originalLabel;
             }
         });
     </script>

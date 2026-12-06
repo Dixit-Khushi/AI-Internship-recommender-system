@@ -59,11 +59,13 @@ const db = new sqlite3.Database(dbPath, (err) => {
             description TEXT,
             website TEXT,
             location TEXT,
+            industry TEXT,
             verified BOOLEAN DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(recruiter_id) REFERENCES recruiters(id)
         )`, (err) => {
             if (err) console.error('Error creating companies table', err.message);
+            addColumnIfNotExists('companies', 'industry', "TEXT");
         });
 
         // 4. Internships Table
@@ -129,12 +131,14 @@ const db = new sqlite3.Database(dbPath, (err) => {
             experience TEXT,
             interests TEXT,
             hobbies TEXT,
+            bio TEXT,
             resume_text TEXT,
             completeness_score INTEGER DEFAULT 0,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`, (err) => {
             if (err) console.error('Error creating student_profiles table', err.message);
+            addColumnIfNotExists('student_profiles', 'bio', "TEXT");
             addColumnIfNotExists('student_profiles', 'completeness_score', "INTEGER DEFAULT 0");
             addColumnIfNotExists('student_profiles', 'created_at', "DATETIME");
             addColumnIfNotExists('student_profiles', 'updated_at', "DATETIME");

@@ -114,6 +114,18 @@ const companyCreateSchema = z.object({
 const companyUpdateSchema = companyCreateSchema.partial();
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 6. Student Profile schema
+// ─────────────────────────────────────────────────────────────────────────────
+
+const studentProfileUpdateSchema = z.object({
+    skills: z.array(z.string().trim().min(1)).max(50).optional(),
+    experience: z.string().trim().max(4000).optional(),
+    interests: z.array(z.string().trim().min(1)).max(30).optional(),
+    hobbies: z.array(z.string().trim().min(1)).max(30).optional(),
+    bio: z.string().trim().max(1000).optional()
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Middleware factory
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -151,5 +163,6 @@ module.exports = {
     applicationStatusSchema,
     messageSchema,
     companyCreateSchema,
-    companyUpdateSchema
+    companyUpdateSchema,
+    studentProfileUpdateSchema
 };

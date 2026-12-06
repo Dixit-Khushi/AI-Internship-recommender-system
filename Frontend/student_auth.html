@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230284c7' stroke-width='2'><path d='M13 10V3L4 14h7v7l9-11h-7z'/></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <title>InternAI - Student Authentication</title>
 </head>
@@ -97,9 +99,11 @@
             }
 
             if (isSignUpMode) {
-                const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).+$/;
-                if (!passwordRegex.test(password)) {
-                    return 'Password must have at least 1 capital letter, 1 number, and 1 special character.';
+                if (password.length < 8) {
+                    return 'Password must be at least 8 characters long.';
+                }
+                if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+                    return 'Password must include at least 1 uppercase letter, 1 lowercase letter, and 1 number.';
                 }
             }
             return null;
@@ -122,6 +126,9 @@
             }
 
             const endpoint = isSignUpMode ? '/api/register' : '/api/login';
+            const originalLabel = actionBtn.innerText;
+            actionBtn.disabled = true;
+            actionBtn.innerText = isSignUpMode ? 'Creating account...' : 'Signing in...';
             
             try {
                 const response = await fetch(endpoint, {
@@ -133,31 +140,32 @@
                 const data = await response.json();
 
                 if (!response.ok) {
-                    throw new Error(data.error || 'Something went wrong');
+                    throw new Error(data.details || data.error || 'Something went wrong');
                 }
 
                 if (isSignUpMode) {
-                    successMsg.innerText = 'Registration successful! You can now sign in.';
+                    successMsg.innerText = 'Registration successful! Switching to sign in...';
                     successMsg.classList.remove('hidden');
-                    // Automatically switch to sign-in mode
                     setTimeout(() => {
                         toggleLink.click();
-                        document.getElementById('email').value = email; // keep email filled
-                    }, 1500);
+                        document.getElementById('email').value = email;
+                    }, 1200);
                 } else {
                     localStorage.setItem('studentId', data.userId);
                     localStorage.setItem('studentEmail', data.email);
                     if (data.token) localStorage.setItem('authToken', data.token);
                     successMsg.innerText = 'Login successful! Redirecting...';
                     successMsg.classList.remove('hidden');
-                    // Simulate redirect
                     setTimeout(() => {
                         window.location.href = 'student_dashboard.html';
-                    }, 1000);
+                    }, 600);
                 }
             } catch (err) {
                 errorMsg.innerText = err.message;
                 errorMsg.classList.remove('hidden');
+            } finally {
+                actionBtn.disabled = false;
+                actionBtn.innerText = originalLabel;
             }
         });
     </script>
